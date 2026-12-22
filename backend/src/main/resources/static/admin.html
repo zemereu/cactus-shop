@@ -168,21 +168,21 @@
                 <input type="text" id="new-cactus-name" placeholder="Nume produs" class="admin-input" style="grid-column: 1 / -1;">
                 <input type="number" id="new-cactus-price" placeholder="Preț (RON)" class="admin-input">
                 <input type="number" id="new-cactus-stock" placeholder="Stoc" min="0" class="admin-input">
-                <select id="new-cactus-product-type" class="admin-input">
+                <select id="new-cactus-product-type" aria-label="Tip produs" class="admin-input">
                     <option value="Plante">Plante</option>
                     <option value="Semințe">Semințe</option>
                 </select>
-                <select id="new-cactus-main-category" class="admin-input">
+                <select id="new-cactus-main-category" aria-label="Categorie principală" class="admin-input">
                     <option value="Cactuși">Cactuși</option>
                     <option value="Suculente">Suculente</option>
                 </select>
-                <select id="new-cactus-category" class="admin-input" style="grid-column: 1 / -1;"></select>
+                <select id="new-cactus-category" aria-label="Subcategorie" class="admin-input" style="grid-column: 1 / -1;"></select>
                 <textarea id="new-cactus-desc" placeholder="Descriere" maxlength="2000" rows="4" class="admin-input" style="grid-column: 1 / -1; resize: vertical;"></textarea>
                 <input type="text" id="new-cactus-location" placeholder="Locație (ex: Mexic, Africa de Sud)" class="admin-input" style="grid-column: 1 / -1;">
                 <div style="grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                     <input type="text" id="new-cactus-image" placeholder="Link imagine (URL)" class="admin-input" style="flex-grow: 1;">
                     <span style="color: #666;">sau</span>
-                    <input type="file" id="new-cactus-file" accept="image/*" class="admin-input">
+                    <input type="file" id="new-cactus-file" aria-label="Încarcă o poză" accept="image/*" class="admin-input">
                 </div>
                 <label class="hybrid-toggle" style="grid-column: 1 / -1;">
                     <input type="checkbox" id="new-cactus-hybrid">
@@ -211,9 +211,9 @@
         <div id="tab-orders" class="tab-content">
             <div class="toolbar">
                 <input type="text" id="admin-order-search" placeholder="Caută după nume, email, telefon..." class="admin-input search-input">
-                <select id="admin-order-filter" class="admin-input">
+                <select id="admin-order-filter" aria-label="Filtrează comenzile" class="admin-input">
                     <option value="active">Comenzi active</option>
-                    <option value="archived">Arhivă (livrate)</option>
+                    <option value="archived">Arhivă (livrate, anulate, returnate)</option>
                     <option value="withdrawals">Cu retragere din contract</option>
                     <option value="all">Toate</option>
                 </select>

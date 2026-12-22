@@ -47,5 +47,7 @@ public interface CactusRepository
 
     List<Cactus> findByActiveTrue();
 
+    boolean existsByImageUrl(String imageUrl);
+
     boolean existsByCategoryAndMainCategory(String category, String mainCategory);
 }

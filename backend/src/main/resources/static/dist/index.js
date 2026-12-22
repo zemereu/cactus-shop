@@ -24,16 +24,51 @@ let totalProducts = 0;
 const PAGE_SIZE = 20;
 let shoppingCart = loadCartFromStorage();
 let catalogRequestId = 0;
+// Filtrele de categorie stau și în URL, pentru linkurile din pagina de produs și pentru refresh.
+function readCategoryFilters() {
+    const params = new URLSearchParams(window.location.search);
+    const type = params.get('type') || '';
+    const main = params.get('main') || '';
+    if (PRODUCT_TYPES.includes(type))
+        selectedProductType = type;
+    if (MAIN_CATEGORIES.includes(main)) {
+        selectedMainCategory = expandedMainCategory = main;
+        selectedSubCategory = params.get('category') || 'Toți';
+    }
+}
+function saveCategoryFilters() {
+    const params = new URLSearchParams();
+    if (selectedProductType)
+        params.set('type', selectedProductType);
+    if (selectedMainCategory)
+        params.set('main', selectedMainCategory);
+    if (selectedSubCategory !== 'Toți')
+        params.set('category', selectedSubCategory);
+    const query = params.toString();
+    window.history.replaceState(null, '', query ? `?${query}` : window.location.pathname);
+}
 function fetchCacti() {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b;
-        var _c;
+        var _a, _b, _c, _d, _e;
         renderActiveFilters();
+        saveCategoryFilters();
         const requestId = ++catalogRequestId;
         const count = document.getElementById('products-count');
         if (count)
             count.textContent = 'Se încarcă…';
         const container = document.getElementById('cacti-list');
+        const minValue = (_a = document.getElementById('price-min')) === null || _a === void 0 ? void 0 : _a.value;
+        const maxValue = (_b = document.getElementById('price-max')) === null || _b === void 0 ? void 0 : _b.value;
+        if (minValue && maxValue && Number(minValue) > Number(maxValue)) {
+            if (count)
+                count.textContent = 'Interval de preț invalid';
+            if (container) {
+                container.innerHTML = '<p class="catalog-empty" role="status">Prețul minim este mai mare decât cel maxim.</p>';
+            }
+            totalPages = 0;
+            renderPagination();
+            return;
+        }
         if (container) {
             container.innerHTML = `
             <div style="grid-column:1/-1; text-align:center; padding:40px;">
@@ -47,8 +82,8 @@ function fetchCacti() {
             params.append('mainCategory', selectedMainCategory);
             params.append('category', selectedSubCategory);
             params.append('search', searchQuery);
-            const priceMin = (_a = document.getElementById('price-min')) === null || _a === void 0 ? void 0 : _a.value;
-            const priceMax = (_b = document.getElementById('price-max')) === null || _b === void 0 ? void 0 : _b.value;
+            const priceMin = (_c = document.getElementById('price-min')) === null || _c === void 0 ? void 0 : _c.value;
+            const priceMax = (_d = document.getElementById('price-max')) === null || _d === void 0 ? void 0 : _d.value;
             if (priceMin)
                 params.append('priceMin', priceMin);
             if (priceMax)
@@ -67,7 +102,7 @@ function fetchCacti() {
                 return;
             cactiForSale = data.content;
             totalPages = data.totalPages;
-            totalProducts = (_c = data.totalElements) !== null && _c !== void 0 ? _c : cactiForSale.length;
+            totalProducts = (_e = data.totalElements) !== null && _e !== void 0 ? _e : cactiForSale.length;
             renderCacti();
             renderPagination();
         }
@@ -113,6 +148,8 @@ function fetchAndRenderCategories() {
     return __awaiter(this, void 0, void 0, function* () {
         try {
             const response = yield fetch(`${API_BASE}/api/categories`);
+            if (!response.ok)
+                throw new Error(yield responseError(response));
             allCategories = yield response.json();
             renderSidebar();
         }
@@ -248,6 +285,7 @@ document.addEventListener('keydown', event => {
         closeSidebar();
     }
 });
+readCategoryFilters();
 fetchAndRenderCategories();
 const VIEW_MODE_KEY = 'cactusViewMode';
 function isViewMode(value) {
@@ -914,7 +952,7 @@ function initCompactShopControls() {
 // Shared markup for catalog and recently viewed product cards.
 function renderProductCard(cactus, hearted = false) {
     const validImage = cactus.imageUrl ||
-        "https://images.unsplash.com/photo-1459411552884-841db9b3cc2a?auto=format&fit=crop&w=400&q=80";
+        NO_PHOTO;
     const stockLabel = cactus.stock === 1
         ? '1 exemplar rămas'
         : cactus.stock > 1

@@ -18,14 +18,49 @@ const PAGE_SIZE: number = 20;
 let shoppingCart = loadCartFromStorage();
 let catalogRequestId = 0;
 
+// Filtrele de categorie stau și în URL, pentru linkurile din pagina de produs și pentru refresh.
+function readCategoryFilters() {
+    const params = new URLSearchParams(window.location.search);
+    const type = params.get('type') || '';
+    const main = params.get('main') || '';
+
+    if (PRODUCT_TYPES.includes(type)) selectedProductType = type;
+    if (MAIN_CATEGORIES.includes(main)) {
+        selectedMainCategory = expandedMainCategory = main;
+        selectedSubCategory = params.get('category') || 'Toți';
+    }
+}
+
+function saveCategoryFilters() {
+    const params = new URLSearchParams();
+    if (selectedProductType) params.set('type', selectedProductType);
+    if (selectedMainCategory) params.set('main', selectedMainCategory);
+    if (selectedSubCategory !== 'Toți') params.set('category', selectedSubCategory);
+    const query = params.toString();
+    window.history.replaceState(null, '', query ? `?${query}` : window.location.pathname);
+}
+
 async function fetchCacti() {
     renderActiveFilters();
+    saveCategoryFilters();
 
     const requestId = ++catalogRequestId;
     const count = document.getElementById('products-count');
     if (count) count.textContent = 'Se încarcă…';
 
     const container = document.getElementById('cacti-list');
+
+    const minValue = (document.getElementById('price-min') as HTMLInputElement)?.value;
+    const maxValue = (document.getElementById('price-max') as HTMLInputElement)?.value;
+    if (minValue && maxValue && Number(minValue) > Number(maxValue)) {
+        if (count) count.textContent = 'Interval de preț invalid';
+        if (container) {
+            container.innerHTML = '<p class="catalog-empty" role="status">Prețul minim este mai mare decât cel maxim.</p>';
+        }
+        totalPages = 0;
+        renderPagination();
+        return;
+    }
 
     if (container) {
         container.innerHTML = `
@@ -114,6 +149,7 @@ function updateCartUI(persist = true): boolean {
 async function fetchAndRenderCategories() {
     try {
         const response = await fetch(`${API_BASE}/api/categories`);
+        if (!response.ok) throw new Error(await responseError(response));
         allCategories = await response.json();
         renderSidebar();
     } catch (error) {
@@ -273,6 +309,7 @@ document.addEventListener('keydown', event => {
     }
 });
 
+readCategoryFilters();
 fetchAndRenderCategories();
 
 type ViewMode = 'grid' | 'compact' | 'list';
@@ -1083,7 +1120,7 @@ function initCompactShopControls() {
 // Shared markup for catalog and recently viewed product cards.
 function renderProductCard(cactus: Cactus, hearted = false): string {
     const validImage = cactus.imageUrl ||
-        "https://images.unsplash.com/photo-1459411552884-841db9b3cc2a?auto=format&fit=crop&w=400&q=80";
+        NO_PHOTO;
 
     const stockLabel = cactus.stock === 1
         ? '1 exemplar rămas'

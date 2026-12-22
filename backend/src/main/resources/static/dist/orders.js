@@ -34,7 +34,8 @@ const orderStatusAppearance = {
     'Plătită - în pregătire': { color: '#FF9800', icon: 'fa-box' },
     'Expediată': { color: '#1976d2', icon: 'fa-truck' },
     'Livrată': { color: '#2f694b', icon: 'fa-circle-check' },
-    'Anulată': { color: '#666', icon: 'fa-circle-xmark' }
+    'Anulată': { color: '#666', icon: 'fa-circle-xmark' },
+    'Returnată': { color: '#666', icon: 'fa-rotate-left' }
 };
 function orderStatusBadge(status) {
     const appearance = orderStatusAppearance[status] || { color: '#666', icon: 'fa-circle-question' };
@@ -46,7 +47,7 @@ function orderWithdrawalHtml(order) {
     if (order.withdrawalRequestedAt) {
         return `<p class="order-withdrawal">Retragere din contract trimisă la ${escapeHtml(formatOrderDate(order.withdrawalRequestedAt))}.</p>`;
     }
-    return order.status === 'Anulată' ? '' :
+    return ['Anulată', 'Returnată'].includes(order.status) ? '' :
         `<p class="order-withdrawal"><a href="withdrawal.html?order=${order.id}">Retrageți-vă din contract aici</a></p>`;
 }
 // Datele de plată apar doar cât timp comanda așteaptă plata.

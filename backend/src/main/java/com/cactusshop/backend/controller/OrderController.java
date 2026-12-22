@@ -117,7 +117,8 @@ public class OrderController {
     public ResponseEntity<?> updateStatus(@PathVariable Long id,
                                           @Valid @RequestBody OrderStatusUpdateDTO request) {
         try {
-            Order saved = orderService.updateStatus(id, request.status());
+            Order saved = orderService.updateStatus(
+                    id, request.status(), Boolean.TRUE.equals(request.restock()));
             return ResponseEntity.ok(saved);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());

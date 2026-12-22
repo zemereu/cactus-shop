@@ -3,6 +3,7 @@ package com.cactusshop.backend.service;
 import com.cactusshop.backend.dto.OrderRequestDTO;
 import com.cactusshop.backend.dto.OrderStatusResponseDTO;
 import com.cactusshop.backend.dto.WithdrawalRequestDTO;
+import com.cactusshop.backend.dto.WithdrawalResponseDTO;
 import com.cactusshop.backend.model.Cactus;
 import com.cactusshop.backend.model.Customer;
 import com.cactusshop.backend.model.Order;
@@ -48,15 +49,16 @@ public class OrderService {
     private ShopSettings settings;
 
     private static final Set<String> VALID_STATUSES = Set.of(
-            "Neplătită", "Plătită - în pregătire", "Expediată", "Livrată", "Anulată"
+            "Neplătită", "Plătită - în pregătire", "Expediată", "Livrată", "Anulată", "Returnată"
     );
 
     private static final Map<String, Set<String>> STATUS_TRANSITIONS = Map.of(
             "Neplătită", Set.of("Plătită - în pregătire", "Anulată"),
             "Plătită - în pregătire", Set.of("Expediată", "Anulată"),
-            "Expediată", Set.of("Livrată"),
-            "Livrată", Set.of(),
-            "Anulată", Set.of()
+            "Expediată", Set.of("Livrată", "Returnată"),
+            "Livrată", Set.of("Returnată"),
+            "Anulată", Set.of(),
+            "Returnată", Set.of()
     );
 
     // Only the authenticated principal can establish account ownership.
@@ -255,7 +257,7 @@ public class OrderService {
 
     // Doar înregistrează declarația: anularea, returul și banii rămân în seama adminului.
     @Transactional
-    public Optional<OrderStatusResponseDTO> requestWithdrawal(WithdrawalRequestDTO request) {
+    public Optional<WithdrawalResponseDTO> requestWithdrawal(WithdrawalRequestDTO request) {
         String reference = request.orderReference().trim();
         Order order = (reference.matches("#?[0-9]{1,18}")
                 ? orderRepository.findLockedById(Long.valueOf(reference.replace("#", "")))
@@ -269,8 +271,9 @@ public class OrderService {
             throw new IllegalStateException("Retragerea pentru comanda #" + order.getId()
                     + " a fost deja înregistrată la " + ShopTime.format(order.getWithdrawalRequestedAt()) + ".");
         }
-        if ("Anulată".equals(order.getStatus())) {
-            throw new IllegalStateException("Comanda #" + order.getId() + " este deja anulată.");
+        if (Set.of("Anulată", "Returnată").contains(order.getStatus())) {
+            throw new IllegalStateException("Comanda #" + order.getId() + " este deja "
+                    + order.getStatus().toLowerCase(Locale.ROOT) + ".");
         }
 
         order.requestWithdrawal(request.name().trim(),
@@ -280,11 +283,12 @@ public class OrderService {
             emailService.sendWithdrawalReceipt(saved);
             emailService.sendWithdrawalNotification(saved);
         });
-        return Optional.of(toStatusResponse(saved));
+        return Optional.of(new WithdrawalResponseDTO(
+                saved.getId(), saved.getPurchasedItems(), utcString(saved.getWithdrawalRequestedAt())));
     }
 
     @Transactional
-    public Order updateStatus(Long id, String status) {
+    public Order updateStatus(Long id, String status, boolean restock) {
         if (!VALID_STATUSES.contains(status)) {
             throw new IllegalArgumentException(
                     "Status invalid. Valorile acceptate: " + VALID_STATUSES);
@@ -299,11 +303,11 @@ public class OrderService {
         if (!STATUS_TRANSITIONS.getOrDefault(order.getStatus(), Set.of()).contains(status)) {
             throw new IllegalStateException(
                     "Tranziția de la \"" + order.getStatus() + "\" la \"" + status
-                            + "\" nu este permisă. Reîncarcă lista pentru statusul actual."
-                            + " Comenzile expediate sau livrate necesită gestionarea separată a returului.");
+                            + "\" nu este permisă. Reîncarcă lista pentru statusul actual.");
         }
 
-        if (status.equals("Anulată")) restoreStock(order);
+        // La retur, adminul decide dacă plantele mai pot fi vândute.
+        if (status.equals("Anulată") || (status.equals("Returnată") && restock)) restoreStock(order);
 
         order.setStatus(status);
         Order saved = orderRepository.save(order);
@@ -333,7 +337,7 @@ public class OrderService {
         for (var entry : new TreeMap<>(order.getQuantities()).entrySet()) {
             if (cactusRepository.restoreStock(entry.getKey(), entry.getValue()) != 1)
                 throw new IllegalStateException(
-                        "Un produs a fost șters. Verifică manual stocul înainte de anulare.");
+                        "Un produs din comandă a fost șters, deci stocul nu poate reveni automat.");
         }
     }
 

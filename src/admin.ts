@@ -178,7 +178,7 @@ let pendingReviewsCount = 0;
 function updateStats() {
     const active = allCactiCache.filter(c => c.active).length;
     const oos = allCactiCache.filter(c => c.active && c.stock <= 0).length;
-    const activeOrders = allOrdersCache.filter(o => !['Livrată', 'Anulată'].includes(o.status)).length;
+    const activeOrders = allOrdersCache.filter(o => !CLOSED_ORDER_STATUSES.includes(o.status)).length;
     const el = (id: string) => document.getElementById(id);
     if (el('stat-products')) el('stat-products')!.innerText = String(active);
     if (el('stat-orders')) el('stat-orders')!.innerText = String(allOrdersCache.length);
@@ -289,7 +289,7 @@ function renderAdminCacti(cacti: Cactus[]) {
 
     let html = '';
     for (const c of cacti) {
-        const img = c.imageUrl || "https://images.unsplash.com/photo-1459411552884-841db9b3cc2a?auto=format&fit=crop&w=400&q=80";
+        const img = c.imageUrl || NO_PHOTO;
         html += `
         <div class="product-card ${c.active ? '' : 'inactive'}" data-card-id="${c.id}">
             ${c.active ? '' : '<p style="margin:0 0 5px 0; color:#b32626; font-weight:bold; font-size:0.8em;">DEZACTIVAT</p>'}
@@ -491,9 +491,16 @@ function renderOrderRows(orders: Order[]) {
     tb.querySelectorAll('.order-status-select').forEach(s => onAdminAction(s, 'change', async e => {
         const t = e.target as HTMLSelectElement;
         const previous = orders.find(order => order.id === Number(t.getAttribute('data-id')))?.status;
+        // Schimbarea nu se poate întoarce și trimite email clientului.
+        if (!confirm(`Schimbi comanda #${t.getAttribute('data-id')} în „${t.value}”? Nu se poate anula, iar clientul primește email.`)) {
+            if (previous) t.value = previous;
+            return;
+        }
+        const restock = t.value === 'Returnată'
+            && confirm('Pui produsele returnate înapoi în stoc?\n\nOK = revin în stoc\nAnulează = stocul rămâne neschimbat');
         const r = await adminRequest(`${API_BASE}/api/orders/${t.getAttribute('data-id')}/status`, {
             method: 'PUT', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({status: t.value})
+            body: JSON.stringify({status: t.value, restock})
         });
         if (r) {
             await fetchAdminOrders();
@@ -514,9 +521,9 @@ function getFilteredOrders(): Order[] {
             || o.purchasedItems.toLowerCase().includes(q)
             || String(o.id).includes(q);
         let matchF = true;
-        if (f === 'active') matchF = !['Livrată', 'Anulată'].includes(o.status);
+        if (f === 'active') matchF = !CLOSED_ORDER_STATUSES.includes(o.status);
         else if (f === 'withdrawals') matchF = Boolean(o.withdrawalRequestedAt);
-        else if (f === 'archived') matchF = ['Livrată', 'Anulată'].includes(o.status);
+        else if (f === 'archived') matchF = CLOSED_ORDER_STATUSES.includes(o.status);
         return matchQ && matchF;
     });
 }

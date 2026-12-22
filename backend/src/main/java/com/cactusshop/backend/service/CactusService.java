@@ -25,6 +25,9 @@ public class CactusService {
     @Autowired
     private OrderRepository orderRepository;
 
+    @Autowired
+    private ImageStorage imageStorage;
+
     private void validateCategory(CactusRequestDTO request) {
         if (categoryRepository.findByNameAndMainCategory(
                 request.category().trim(),
@@ -165,6 +168,8 @@ public class CactusService {
         }
 
         cactusRepository.delete(cactus);
+        cactusRepository.flush();
+        imageStorage.deleteIfUnused(cactus.getImageUrl());
     }
 
     @org.springframework.transaction.annotation.Transactional
@@ -180,6 +185,8 @@ public class CactusService {
                     "Produsul a fost modificat între timp sau formularul nu include versiunea.");
         }
 
+        String previousImage = cactus.getImageUrl();
+
         cactus.setName(request.name().trim());
         cactus.setPrice(request.price());
         cactus.setProductType(request.productType().trim());
@@ -194,6 +201,8 @@ public class CactusService {
                 request.location() != null ? request.location().trim() : "");
         if (request.hybrid() != null) cactus.setHybrid(request.hybrid());
 
-        return cactusRepository.saveAndFlush(cactus);
+        Cactus saved = cactusRepository.saveAndFlush(cactus);
+        if (!saved.getImageUrl().equals(previousImage)) imageStorage.deleteIfUnused(previousImage);
+        return saved;
     }
 }

@@ -71,6 +71,7 @@ It is a single Spring Boot application: it exposes the REST API and also serves 
 │   ├── landing.ts                Home page (index.html)
 │   ├── product.ts, checkout.ts, orders.ts, account.ts, reviews.ts
 │   ├── withdrawal.ts             Online withdrawal form
+│   ├── footer.ts                 Contact details in the footer, loaded on every public page
 │   └── admin.ts                  Admin panel
 ├── backend/
 │   ├── pom.xml
@@ -207,6 +208,13 @@ The result is in `backend/target/`. The only test starts the whole application, 
 | `MAIL_FROM` | empty | Sender address, verified in Brevo. Without it, no email is sent |
 | `ORDER_NOTIFY_EMAIL` | empty | Address that receives a message for each new order and withdrawal |
 
+**Contact**
+
+| Variable | Default | Description |
+|---|---|---|
+| `CONTACT_EMAIL` | empty | Public email, shown in the footer and in order emails |
+| `CONTACT_PHONE` | empty | Public phone number, shown in the same places |
+
 ## Working on the frontend
 
 The files in `src/` are compiled into `backend/src/main/resources/static/dist/`:
@@ -235,12 +243,15 @@ stateDiagram-v2
     state "Expediată" as shipped
     state "Livrată" as delivered
     state "Anulată" as cancelled
+    state "Returnată" as returned
     [*] --> unpaid
     unpaid --> paid
     unpaid --> cancelled
     paid --> shipped
     paid --> cancelled
     shipped --> delivered
+    shipped --> returned
+    delivered --> returned
 ```
 
 No other transitions are allowed. The rules are in `OrderService.STATUS_TRANSITIONS` and are repeated in `src/shared.ts` for the admin panel, so change both.
@@ -248,7 +259,7 @@ No other transitions are allowed. The rules are in `OrderService.STATUS_TRANSITI
 ### Stock
 
 - Stock goes down when the order is placed, not when it is paid.
-- Cancelling an order puts the stock back.
+- Cancelling an order puts the stock back. For a returned order, the admin chooses whether it goes back.
 - A job runs every 15 minutes and cancels unpaid orders that are past their deadline.
 - A product that appears in an order not yet shipped cannot be permanently deleted.
 
@@ -278,7 +289,7 @@ All endpoints start with `/api`. Request and response bodies are JSON, except fo
 
 | Method | Path | Access | Description |
 |---|---|---|---|
-| GET | `/config` | Public | Delivery cost and bank details |
+| GET | `/config` | Public | Delivery cost, bank details and contact |
 | GET | `/cacti` | Public | Active products, filtered and paginated |
 | GET | `/cacti/{id}` | Public | One active product |
 | GET | `/cacti/all` | Admin | All products, including inactive ones |
@@ -365,6 +376,6 @@ Railway deploys from `main`, so every push goes live. Before pushing:
 - [ ] Fill in the `[DE COMPLETAT]` sections in `terms.html`
 - [ ] Add the official ANPC SAL pictogram (250×50 px) to the home page, linked to <https://reclamatiisal.anpc.ro>
 - [ ] Add a privacy policy
-- [ ] Set the real delivery cost and bank details
+- [ ] Set the real delivery cost, bank details and contact details
 - [ ] Replace the stock photos on the home page
 - [ ] Set up database backups

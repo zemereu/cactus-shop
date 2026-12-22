@@ -59,7 +59,7 @@ function loadProduct() {
                 document.head.appendChild(ogImg);
             const productImage = document.getElementById('product-image');
             productImage.src = product.imageUrl ||
-                'https://images.unsplash.com/photo-1459411552884-841db9b3cc2a?auto=format&fit=crop&w=600&q=80';
+                NO_PHOTO;
             productImage.alt = product.name;
             document.getElementById('product-name').innerText = product.name;
             const categoryEl = document.getElementById('product-category');
@@ -169,12 +169,13 @@ function loadProduct() {
             if (recent.length > 8)
                 recent = recent.slice(0, 8);
             saveLocalValue(RECENT_KEY, JSON.stringify(recent));
+            const shopLink = `shop.html?main=${encodeURIComponent(product.mainCategory)}`;
             document.getElementById('product-content').insertAdjacentHTML('afterbegin', `
             <div class="breadcrumbs">
                 <a href="index.html">Acasă</a><span>›</span>
                 <a href="shop.html">Magazin</a><span>›</span>
-                <a href="shop.html">${escapeHtml(product.mainCategory)}</a><span>›</span>
-                <a href="shop.html">${escapeHtml(product.category)}</a><span>›</span>
+                <a href="${escapeHtml(shopLink)}">${escapeHtml(product.mainCategory)}</a><span>›</span>
+                <a href="${escapeHtml(`${shopLink}&category=${encodeURIComponent(product.category)}`)}">${escapeHtml(product.category)}</a><span>›</span>
                 <strong style="color:#333;">${escapeHtml(product.name)}</strong>
             </div>`);
             document.getElementById('product-loading').style.display = 'none';
@@ -259,7 +260,7 @@ function renderSimilar(products) {
     }
     container.innerHTML = products.map(p => {
         const img = p.imageUrl ||
-            'https://images.unsplash.com/photo-1459411552884-841db9b3cc2a?auto=format&fit=crop&w=400&q=80';
+            NO_PHOTO;
         return `
             <a href="product.html?id=${p.id}" style="text-decoration:none; border:2px solid #2f694b; border-radius:8px; padding:10px; text-align:center; display:block;">
                 <img loading="lazy" alt="${escapeHtml(p.name)}" src="${escapeHtml(img)}" style="width:100%; height:120px; object-fit:cover; border-radius:6px;">

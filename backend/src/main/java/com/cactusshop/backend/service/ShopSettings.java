@@ -16,6 +16,8 @@ public class ShopSettings {
     private final String holder;
     private final int unpaidOrderDays;
     private final String orderNotifyEmail;
+    private final String contactEmail;
+    private final String contactPhone;
 
     public ShopSettings(
             @Value("${shop.shipping-cost}") BigDecimal shippingCost,
@@ -23,7 +25,9 @@ public class ShopSettings {
             @Value("${shop.bank.name}") String bank,
             @Value("${shop.bank.holder}") String holder,
             @Value("${shop.unpaid-order-days}") int unpaidOrderDays,
-            @Value("${shop.order-notify-email}") String orderNotifyEmail) {
+            @Value("${shop.order-notify-email}") String orderNotifyEmail,
+            @Value("${shop.contact-email}") String contactEmail,
+            @Value("${shop.contact-phone}") String contactPhone) {
 
         if (shippingCost.signum() < 0) {
             throw new IllegalArgumentException("SHIPPING_COST nu poate fi negativ.");
@@ -35,6 +39,8 @@ public class ShopSettings {
         this.holder = holder.trim();
         this.unpaidOrderDays = unpaidOrderDays;
         this.orderNotifyEmail = orderNotifyEmail.trim();
+        this.contactEmail = contactEmail.trim();
+        this.contactPhone = contactPhone.trim();
     }
 
     public BigDecimal getShippingCost() { return shippingCost; }
@@ -43,4 +49,6 @@ public class ShopSettings {
     public String getHolder() { return holder; }
     public int getUnpaidOrderDays() { return unpaidOrderDays; }
     public String getOrderNotifyEmail() { return orderNotifyEmail; }
+    public String getContactEmail() { return contactEmail; }
+    public String getContactPhone() { return contactPhone; }
 }

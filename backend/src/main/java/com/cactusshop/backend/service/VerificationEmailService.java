@@ -104,6 +104,7 @@ public class VerificationEmailService {
                     ? "Comanda a fost anulată automat, pentru că plata nu a fost confirmată la timp."
                     + " Dacă ai plătit deja, contactează-ne."
                     : "Comanda a fost anulată.";
+            case "Returnată" -> "Am înregistrat returul produselor.";
             default -> null;
         };
         if (message == null) return;
@@ -176,15 +177,23 @@ public class VerificationEmailService {
                 + "\nDetalii plată: Comanda " + order.getId() + due;
     }
 
+    private String contactDetails() {
+        String contact = java.util.stream.Stream.of(settings.getContactEmail(), settings.getContactPhone())
+                .filter(value -> !value.isEmpty())
+                .collect(java.util.stream.Collectors.joining(", "));
+        return contact.isEmpty() ? "" : "\n\nContact: " + contact;
+    }
+
     private String page(String name) {
         return publicUrl.replaceAll("/+$", "") + "/" + name;
     }
 
     // Rulează în fundal: o problemă la email nu trebuie să afecteze comanda.
     private void sendOrderMessage(Order order, String to, String subject, String text) {
+        String body = to.equals(order.getEmail()) ? text + contactDetails() : text;
         try {
-            sendMessage(to, subject, text, "<p>"
-                    + org.springframework.web.util.HtmlUtils.htmlEscape(text).replace("\n", "<br>") + "</p>");
+            sendMessage(to, subject, body, "<p>"
+                    + org.springframework.web.util.HtmlUtils.htmlEscape(body).replace("\n", "<br>") + "</p>");
         } catch (RuntimeException ex) {
             org.slf4j.LoggerFactory.getLogger(VerificationEmailService.class)
                     .warn("Email not confirmed for order {} ({})", order.getId(), subject);

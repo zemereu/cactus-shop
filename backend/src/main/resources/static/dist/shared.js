@@ -12,15 +12,19 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 const ORDER_STATUS_TRANSITIONS = {
     'Neplătită': ['Plătită - în pregătire', 'Anulată'],
     'Plătită - în pregătire': ['Expediată', 'Anulată'],
-    'Expediată': ['Livrată'],
-    'Livrată': [],
-    'Anulată': []
+    'Expediată': ['Livrată', 'Returnată'],
+    'Livrată': ['Returnată'],
+    'Anulată': [],
+    'Returnată': []
 };
+// Comenzile la care nu mai e nimic de făcut.
+const CLOSED_ORDER_STATUSES = ['Livrată', 'Anulată', 'Returnată'];
 const CUSTOMER_NAME_KEY = "customerName";
 const CART_STORAGE_KEY = "shoppingCart";
 const PRODUCT_TYPES = ["Plante", "Semințe"];
 const MAIN_CATEGORIES = ["Cactuși", "Suculente"];
 const API_BASE = '';
+const NO_PHOTO = 'images/no-photo.svg';
 function authFetch(url, options = {}) {
     return fetch(url, Object.assign(Object.assign({}, options), { credentials: 'include', headers: Object.assign({}, options.headers) }));
 }

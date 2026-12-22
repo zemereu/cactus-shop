@@ -15,6 +15,7 @@ public class ShopConfigController {
     @GetMapping("/api/config")
     public ShopConfigDTO config() {
         return new ShopConfigDTO(
-                settings.getShippingCost(), settings.getIban(), settings.getBank(), settings.getHolder());
+                settings.getShippingCost(), settings.getIban(), settings.getBank(), settings.getHolder(),
+                settings.getContactEmail(), settings.getContactPhone());
     }
 }

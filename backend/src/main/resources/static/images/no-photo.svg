@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="Fără poză">
+  <rect width="400" height="400" fill="#eef0e2"/>
+  <g fill="none" stroke="#2f694b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity=".55">
+    <rect x="120" y="120" width="160" height="115" rx="12"/>
+    <circle cx="165" cy="158" r="13"/>
+    <path d="m128 226 48-44 30 26 28-24 38 42"/>
+  </g>
+  <text x="200" y="290" text-anchor="middle" font-family="Poppins, Arial, sans-serif" font-size="26" font-weight="700" fill="#2f694b">Fără poză</text>
+</svg>
