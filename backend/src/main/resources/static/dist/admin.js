@@ -517,7 +517,8 @@ function renderOrderRows(orders) {
             <td>${escapeHtml(o.address)}</td>
             <td>${escapeHtml(o.purchasedItems)}</td>
             <td style="color:#b32626; font-weight:bold;">${formatPrice(o.totalPrice)} RON${o.shippingCost ? `<br><small style="color:#59645c; font-weight:normal;">livrare ${formatPrice(o.shippingCost)}</small>` : ''}</td>
-            <td><select class="order-status-select admin-input" data-id="${o.id}" aria-label="Status comandă ${o.id}" ${(ORDER_STATUS_TRANSITIONS[o.status] || []).length === 0 ? 'disabled' : ''} style="padding:6px;">
+            <td>${o.withdrawalRequestedAt ? `<p style="margin:0 0 6px; color:#b32626; font-size:0.8em;"><strong>Retragere din contract</strong><br>${escapeHtml(formatOrderDate(o.withdrawalRequestedAt))}, ${escapeHtml(o.withdrawalName)}${o.withdrawalDetails ? `<br>${escapeHtml(o.withdrawalDetails)}` : ''}</p>` : ''}
+            <select class="order-status-select admin-input" data-id="${o.id}" aria-label="Status comandă ${o.id}" ${(ORDER_STATUS_TRANSITIONS[o.status] || []).length === 0 ? 'disabled' : ''} style="padding:6px;">
                 ${[o.status, ...(ORDER_STATUS_TRANSITIONS[o.status] || [])].map(s => `<option value="${escapeHtml(s)}" ${s === o.status ? 'selected' : ''}>${escapeHtml(s)}</option>`).join("")}
             </select></td>
         </tr>`).join("");
@@ -551,6 +552,8 @@ function getFilteredOrders() {
         let matchF = true;
         if (f === 'active')
             matchF = !['Livrată', 'Anulată'].includes(o.status);
+        else if (f === 'withdrawals')
+            matchF = Boolean(o.withdrawalRequestedAt);
         else if (f === 'archived')
             matchF = ['Livrată', 'Anulată'].includes(o.status);
         return matchQ && matchF;

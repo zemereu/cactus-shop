@@ -95,6 +95,9 @@ interface Order {
     email: string;
     phone?: string | null;
     shippingCost?: number | null;
+    withdrawalRequestedAt?: string | null;
+    withdrawalName?: string | null;
+    withdrawalDetails?: string | null;
     address: string;
     totalPrice: number;
     purchasedItems: string;

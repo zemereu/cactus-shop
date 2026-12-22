@@ -1384,3 +1384,31 @@ body .admin-tab.active:hover { background: var(--green) !important; color: var(-
 
 .payment-details p { margin: 4px 0; }
 .payment-details .payment-details-title { margin-bottom: 8px; font-weight: bold; color: #2f694b; }
+
+/* Linkurile legale din footer */
+.legal-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 20px;
+    margin-bottom: 12px;
+}
+
+.legal-links a { color: #2f694b; }
+.account-footer .legal-links { flex-basis: 100%; margin-bottom: 0; }
+
+/* Retragere din contract */
+.withdrawal-panel label { display: block; margin: 16px 0 6px; font-weight: bold; color: #2f694b; }
+.withdrawal-panel input,
+.withdrawal-panel textarea { width: 100%; box-sizing: border-box; padding: 12px; font-family: inherit; }
+.withdrawal-panel textarea { resize: vertical; }
+.withdrawal-panel small { display: block; margin-top: 4px; color: #59645c; }
+.withdrawal-panel a { color: #2f694b; font-weight: bold; }
+.withdrawal-panel button { width: 100%; margin-top: 20px; padding: 14px; border-radius: 8px; font-family: inherit; font-weight: bold; cursor: pointer; }
+.withdrawal-panel .site-button { background: #2f694b; color: #fdf2b8; border: none; }
+.withdrawal-panel .withdrawal-back { margin-top: 10px; background: transparent; color: #2f694b; border: 2px solid #2f694b; }
+.withdrawal-panel dl { margin: 0; }
+.withdrawal-panel dt { margin-top: 12px; color: #59645c; font-size: 0.9em; }
+.withdrawal-panel dd { margin: 2px 0 0; font-weight: bold; overflow-wrap: anywhere; white-space: pre-line; }
+.order-withdrawal { margin: 12px 0 0; font-size: 0.85em; }
+.order-withdrawal a { color: #2f694b; }

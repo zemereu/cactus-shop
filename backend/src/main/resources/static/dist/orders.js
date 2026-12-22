@@ -42,6 +42,13 @@ function orderStatusBadge(status) {
         <i class="fa-solid ${appearance.icon}" aria-hidden="true"></i> ${escapeHtml(status)}
     </span>`;
 }
+function orderWithdrawalHtml(order) {
+    if (order.withdrawalRequestedAt) {
+        return `<p class="order-withdrawal">Retragere din contract trimisă la ${escapeHtml(formatOrderDate(order.withdrawalRequestedAt))}.</p>`;
+    }
+    return order.status === 'Anulată' ? '' :
+        `<p class="order-withdrawal"><a href="withdrawal.html?order=${order.id}">Retrageți-vă din contract aici</a></p>`;
+}
 // Datele de plată apar doar cât timp comanda așteaptă plata.
 function loadPaymentConfig(orders) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -119,6 +126,7 @@ function loadOrderHistory() {
                     </div>
                 </div>
                 ${orderPaymentHtml(o, config)}
+                ${orderWithdrawalHtml(o)}
             </div>
         `).join("");
         }
@@ -167,6 +175,7 @@ if (comenziLookupBtn) {
                     <p style="margin: 0 0 8px 0; color: #555;"><i class="fa-solid fa-leaf" style="color: #2f694b;"></i> ${escapeHtml(order.purchasedItems)}</p>
                     <p style="margin: 0; font-weight: bold; color: #b32626;"><i class="fa-solid fa-tag"></i> ${formatPrice(order.totalPrice)} RON${orderShippingHtml(order)}</p>
                     ${orderPaymentHtml(order, config)}
+                    ${orderWithdrawalHtml(order)}
                 </div>`;
         }
         catch (error) {

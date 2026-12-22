@@ -1,5 +1,8 @@
 package com.cactusshop.backend.security;
 
+import com.cactusshop.backend.exception.NotFoundPage;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -44,6 +47,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/cacti/all").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/cacti/{id}").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/orders").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/orders/withdrawal").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/orders/lookup").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/orders/attempt/{key}").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/config").permitAll()
@@ -71,6 +75,16 @@ public class SecurityConfig {
 
                         .anyRequest().authenticated()
                 )
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, ex) -> {
+                            // Dispatch-ul intern de eroare păstrează statusul deja setat.
+                            if (request.getDispatcherType() == DispatcherType.ERROR) return;
+
+                            if (NotFoundPage.isPageRequest(request)) NotFoundPage.write(response);
+                            else response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                        })
+                        .accessDeniedHandler((request, response, ex) ->
+                                response.setStatus(HttpServletResponse.SC_FORBIDDEN)))
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

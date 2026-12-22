@@ -31,7 +31,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(
             org.springframework.web.servlet.resource.NoResourceFoundException.class)
-    public ResponseEntity<?> handleMissingResource(Exception ex) {
+    public ResponseEntity<?> handleMissingResource(
+            Exception ex, jakarta.servlet.http.HttpServletRequest request) {
+        if (NotFoundPage.isPageRequest(request)) {
+            return ResponseEntity.status(404)
+                    .header("Content-Type", NotFoundPage.CONTENT_TYPE)
+                    .body(NotFoundPage.PAGE);
+        }
+
         return ResponseEntity.status(404)
                 .body(buildBody("Resursa nu există."));
     }

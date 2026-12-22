@@ -270,7 +270,7 @@ if (checkoutSubmitBtn) {
                 shopConfig = config;
                 if (shippingChanged) {
                     renderCheckoutItems();
-                    throw new Error('Costul de livrare s-a actualizat. Verifică totalul și apasă din nou Trimite Comanda pentru confirmare.');
+                    throw new Error('Costul de livrare s-a actualizat. Verifică totalul și apasă din nou butonul de comandă pentru confirmare.');
                 }
 
                 const cartCounts = groupCartItems(cart);
@@ -307,7 +307,7 @@ if (checkoutSubmitBtn) {
                     cart.forEach(item => item.price = prices.get(item.id)!);
                     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
                     renderCheckoutItems();
-                    throw new Error('Prețurile s-au modificat. Verifică totalul actualizat și apasă din nou Trimite Comanda pentru confirmare.');
+                    throw new Error('Prețurile s-au modificat. Verifică totalul actualizat și apasă din nou butonul de comandă pentru confirmare.');
                 }
             }
 
@@ -345,7 +345,7 @@ if (checkoutSubmitBtn) {
             if (!checkoutCompleted) {
                 checkoutSubmitting = false;
                 checkoutSubmitBtn.removeAttribute('disabled');
-                checkoutSubmitBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Trimite Comanda';
+                checkoutSubmitBtn.innerHTML = 'Comandă cu obligație de plată';
             }
         }
     });

@@ -31,6 +31,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
             @Param("customerId") Long customerId,
             @Param("cactusId") Long cactusId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.orderToken = :orderToken")
+    Optional<Order> findLockedByOrderToken(@Param("orderToken") String orderToken);
+
     @Query("""
             select count(o) > 0
             from Order o join o.quantities q

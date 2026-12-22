@@ -54,6 +54,12 @@ public class Order {
     // UTC, ca și createdAt. Null = comanda nu se anulează automat.
     private LocalDateTime paymentDueAt;
 
+    // Declarația de retragere din contract, exact cum a trimis-o clientul. Data e în UTC.
+    private LocalDateTime withdrawalRequestedAt;
+    private String withdrawalName;
+    @Column(length = 1000)
+    private String withdrawalDetails;
+
     @Column(columnDefinition = "text")
     private String purchasedItems;
 
@@ -147,6 +153,24 @@ public class Order {
 
     public void setPaymentDueAt(LocalDateTime paymentDueAt) {
         this.paymentDueAt = paymentDueAt;
+    }
+
+    public LocalDateTime getWithdrawalRequestedAt() {
+        return withdrawalRequestedAt;
+    }
+
+    public String getWithdrawalName() {
+        return withdrawalName;
+    }
+
+    public String getWithdrawalDetails() {
+        return withdrawalDetails;
+    }
+
+    public void requestWithdrawal(String name, String details) {
+        withdrawalRequestedAt = LocalDateTime.now(Clock.systemUTC());
+        withdrawalName = name;
+        withdrawalDetails = details;
     }
 
     public Customer getCustomer() {

@@ -30,13 +30,14 @@ It is a single Spring Boot application: it exposes the REST API and also serves 
 - Order history for accounts, and order lookup by code and email for guests
 - Accounts with email verification, password reset and editable delivery details
 - Reviews for the shop and for purchased products
+- Online withdrawal from the contract (`/withdrawal.html`), with an email receipt
 
 **Admin** (`/admin.html`)
 
 - Add, edit, deactivate, reactivate and permanently delete products
 - Image upload: photos are resized in the browser, then stored as JPEG, 800×800 px at most
 - Subcategory management
-- Orders with search, filters and status changes
+- Orders with search, filters, status changes and withdrawal requests
 - Review moderation
 - Quick stats: active products, orders, out-of-stock products, pending reviews
 
@@ -45,7 +46,8 @@ It is a single Spring Boot application: it exposes the REST API and also serves 
 - Account verification and password reset
 - Order confirmation with payment details
 - Order status changes
-- New order notification for the shop owner
+- Withdrawal receipt for the customer
+- New order and withdrawal notifications for the shop owner
 
 ## Tech stack
 
@@ -68,6 +70,7 @@ It is a single Spring Boot application: it exposes the REST API and also serves 
 │   ├── index.ts                  Shop page (shop.html)
 │   ├── landing.ts                Home page (index.html)
 │   ├── product.ts, checkout.ts, orders.ts, account.ts, reviews.ts
+│   ├── withdrawal.ts             Online withdrawal form
 │   └── admin.ts                  Admin panel
 ├── backend/
 │   ├── pom.xml
@@ -202,7 +205,7 @@ The result is in `backend/target/`. The only test starts the whole application, 
 |---|---|---|
 | `BREVO_API_KEY` | empty | Brevo API key. Without it, no email is sent |
 | `MAIL_FROM` | empty | Sender address, verified in Brevo. Without it, no email is sent |
-| `ORDER_NOTIFY_EMAIL` | empty | Address that receives a message for each new order |
+| `ORDER_NOTIFY_EMAIL` | empty | Address that receives a message for each new order and withdrawal |
 
 ## Working on the frontend
 
@@ -257,6 +260,14 @@ The customer sees the bank details after checkout, in the confirmation email and
 
 Each checkout sends a unique `Idempotency-Key`. If the connection drops and the customer tries again, the server returns the existing order instead of creating another one. The server also recalculates the total and rejects the order if a price or the delivery cost has changed.
 
+### Withdrawal
+
+Customers can withdraw from the contract on `/withdrawal.html`, which is linked in every footer, on the orders page and in the confirmation email. They fill in the order number and email, then confirm in a second step.
+
+The request is saved on the order and shown in the admin panel. It does not cancel the order, restore stock or refund anything: the shop owner decides and does that by hand. Each order can have one request.
+
+The labels "Retrageți-vă din contract aici" and "Confirmați retragerea" come from the law (OUG 34/2014, changed by OUG 18/2026), so do not reword them.
+
 ### Limits
 
 At most 10 order attempts in 15 minutes per IP address and per email, and at most 100 items per order.
@@ -282,6 +293,7 @@ All endpoints start with `/api`. Request and response bodies are JSON, except fo
 | POST | `/orders` | Public | Place an order. Needs an `Idempotency-Key` header (UUID) |
 | GET | `/orders/lookup` | Public | Find an order by `orderToken` and `email` |
 | GET | `/orders/attempt/{key}` | Public | Check whether a checkout attempt created an order |
+| POST | `/orders/withdrawal` | Public | Send a withdrawal request for an order |
 | GET | `/orders/my` | Customer | Orders of the logged-in customer |
 | GET | `/orders` | Admin | All orders, newest first |
 | PUT | `/orders/{id}/status` | Admin | Change the order status |
@@ -351,9 +363,8 @@ Railway deploys from `main`, so every push goes live. Before pushing:
 ## Before going live
 
 - [ ] Fill in the `[DE COMPLETAT]` sections in `terms.html`
-- [ ] Replace the closed EU dispute resolution (SOL) link in `terms.html`
-- [ ] Add the online withdrawal function required for online shops since 19 June 2026
-- [ ] Link the terms from the checkout page, and make the order button state that the order must be paid
+- [ ] Add the official ANPC SAL pictogram (250×50 px) to the home page, linked to <https://reclamatiisal.anpc.ro>
+- [ ] Add a privacy policy
 - [ ] Set the real delivery cost and bank details
 - [ ] Replace the stock photos on the home page
 - [ ] Set up database backups

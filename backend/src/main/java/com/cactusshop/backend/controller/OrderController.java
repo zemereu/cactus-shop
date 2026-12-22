@@ -3,6 +3,7 @@ package com.cactusshop.backend.controller;
 import com.cactusshop.backend.dto.OrderRequestDTO;
 import com.cactusshop.backend.dto.OrderStatusResponseDTO;
 import com.cactusshop.backend.dto.OrderStatusUpdateDTO;
+import com.cactusshop.backend.dto.WithdrawalRequestDTO;
 import com.cactusshop.backend.model.Order;
 import com.cactusshop.backend.security.ClientIpResolver;
 import com.cactusshop.backend.security.LoginRateLimiter;
@@ -94,6 +95,22 @@ public class OrderController {
         return orderService.findByAttempt(key)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/withdrawal")
+    public ResponseEntity<?> requestWithdrawal(@Valid @RequestBody WithdrawalRequestDTO request,
+                                               HttpServletRequest httpRequest) {
+        if (!rateLimiter.tryAcquire("withdrawal-ip", clientIpResolver.resolve(httpRequest), 10)) {
+            return ResponseEntity.status(429).header("Retry-After", "900")
+                    .body(Map.of("error", "Prea multe încercări. Reîncearcă peste 15 minute."));
+        }
+
+        var result = orderService.requestWithdrawal(request);
+        if (result.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Nu am găsit comanda. Verifică numărul comenzii și emailul folosit la plasare.");
+        }
+        return ResponseEntity.ok(result.get());
     }
 
     @PutMapping("/{id}/status")

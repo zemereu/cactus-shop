@@ -15,9 +15,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
@@ -79,7 +76,9 @@ public class VerificationEmailService {
                         + "\n\n" + paymentDetails(order)
                         + "\n\nCod comandă: " + order.getOrderToken()
                         + "\nPoți verifica statusul folosind codul și emailul la " + page("orders.html")
-                        + "\nAcest mesaj confirmă înregistrarea comenzii, nu plata.");
+                        + "\nAcest mesaj confirmă înregistrarea comenzii, nu plata."
+                        + "\n\nRetrageți-vă din contract aici: " + withdrawalPage(order)
+                        + "\nTermeni și condiții: " + page("terms.html"));
     }
 
     @Async
@@ -114,6 +113,44 @@ public class VerificationEmailService {
                 message + "\n\n" + summary(order));
     }
 
+    // Confirmarea de primire cerută de lege: conținutul declarației, data și ora.
+    @Async
+    public void sendWithdrawalReceipt(Order order) {
+        sendOrderMessage(order, order.getEmail(),
+                "Am primit retragerea din contract — comanda #" + order.getId() + " — Cactus Shop",
+                "Am primit declarația ta de retragere din contract.\n\n"
+                        + withdrawalStatement(order)
+                        + "\n\nPăstrează acest email ca dovadă. Te contactăm pentru pașii următori.");
+    }
+
+    @Async
+    public void sendWithdrawalNotification(Order order) {
+        if (settings.getOrderNotifyEmail().isEmpty()) return;
+
+        sendOrderMessage(order, settings.getOrderNotifyEmail(),
+                "Retragere din contract — comanda #" + order.getId(),
+                withdrawalStatement(order)
+                        + "\nTelefon: " + (order.getPhone() == null ? "—" : order.getPhone())
+                        + "\nStatus comandă: " + order.getStatus()
+                        + "\n\nVezi comanda în " + page("admin.html"));
+    }
+
+    private String withdrawalStatement(Order order) {
+        String details = order.getWithdrawalDetails().isEmpty()
+                ? "" : "\nDetalii: " + order.getWithdrawalDetails();
+
+        return "Trimisă la: " + ShopTime.format(order.getWithdrawalRequestedAt())
+                + "\nNume: " + order.getWithdrawalName()
+                + "\nEmail: " + order.getEmail()
+                + "\nComanda: #" + order.getId()
+                + "\nProduse: " + order.getPurchasedItems()
+                + details;
+    }
+
+    private String withdrawalPage(Order order) {
+        return page("withdrawal.html?order=" + order.getId());
+    }
+
     private String summary(Order order) {
         String shipping = order.getShippingCost() == null
                 ? "" : "\nLivrare: " + order.getShippingCost().setScale(2) + " RON";
@@ -125,9 +162,7 @@ public class VerificationEmailService {
 
     private String paymentDetails(Order order) {
         String due = order.getPaymentDueAt() == null ? "" : "\nPlătește până la "
-                + order.getPaymentDueAt().atZone(ZoneOffset.UTC)
-                .withZoneSameInstant(ZoneId.of("Europe/Bucharest"))
-                .format(DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm"))
+                + ShopTime.format(order.getPaymentDueAt())
                 + ". După acest termen, comanda se anulează automat.";
 
         if (settings.getIban().isEmpty()) {

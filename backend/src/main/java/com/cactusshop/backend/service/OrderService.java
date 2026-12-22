@@ -2,6 +2,7 @@ package com.cactusshop.backend.service;
 
 import com.cactusshop.backend.dto.OrderRequestDTO;
 import com.cactusshop.backend.dto.OrderStatusResponseDTO;
+import com.cactusshop.backend.dto.WithdrawalRequestDTO;
 import com.cactusshop.backend.model.Cactus;
 import com.cactusshop.backend.model.Customer;
 import com.cactusshop.backend.model.Order;
@@ -244,11 +245,42 @@ public class OrderService {
                 order.getTotalPrice(),
                 utcString(order.getCreatedAt()),
                 order.getShippingCost(),
-                utcString(order.getPaymentDueAt()));
+                utcString(order.getPaymentDueAt()),
+                utcString(order.getWithdrawalRequestedAt()));
     }
 
     private static String utcString(LocalDateTime value) {
         return value != null ? value.atOffset(ZoneOffset.UTC).toString() : "";
+    }
+
+    // Doar înregistrează declarația: anularea, returul și banii rămân în seama adminului.
+    @Transactional
+    public Optional<OrderStatusResponseDTO> requestWithdrawal(WithdrawalRequestDTO request) {
+        String reference = request.orderReference().trim();
+        Order order = (reference.matches("#?[0-9]{1,18}")
+                ? orderRepository.findLockedById(Long.valueOf(reference.replace("#", "")))
+                : orderRepository.findLockedByOrderToken(reference)).orElse(null);
+
+        if (order == null || order.getEmail() == null
+                || !order.getEmail().equalsIgnoreCase(request.email().trim())) {
+            return Optional.empty();
+        }
+        if (order.getWithdrawalRequestedAt() != null) {
+            throw new IllegalStateException("Retragerea pentru comanda #" + order.getId()
+                    + " a fost deja înregistrată la " + ShopTime.format(order.getWithdrawalRequestedAt()) + ".");
+        }
+        if ("Anulată".equals(order.getStatus())) {
+            throw new IllegalStateException("Comanda #" + order.getId() + " este deja anulată.");
+        }
+
+        order.requestWithdrawal(request.name().trim(),
+                request.details() == null ? "" : request.details().trim());
+        Order saved = orderRepository.save(order);
+        afterCommit(() -> {
+            emailService.sendWithdrawalReceipt(saved);
+            emailService.sendWithdrawalNotification(saved);
+        });
+        return Optional.of(toStatusResponse(saved));
     }
 
     @Transactional

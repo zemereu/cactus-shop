@@ -29,7 +29,7 @@ public class SitemapController {
 
         String[] pages = {
                 "", "shop.html", "reviews.html",
-                "orders.html", "account.html", "terms.html"
+                "orders.html", "account.html", "terms.html", "withdrawal.html"
         };
 
         for (String page : pages) {
