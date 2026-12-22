@@ -26,6 +26,8 @@ public class Cactus {
     private String productType;
     private String mainCategory;
     private String category;
+    // Hibernate mărește singur coloana la pornire (ddl-auto=update).
+    @Column(length = 2000)
     private String description;
 
     @Column(length = 1000)

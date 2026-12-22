@@ -36,6 +36,9 @@ public class Order {
     private String email;
     private String address;
 
+    @Column(length = 30)
+    private String phone;
+
     @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "customer_id", updatable = false)
@@ -43,6 +46,13 @@ public class Order {
 
     @Column(precision = 10, scale = 2)
     private BigDecimal totalPrice;
+
+    // Inclus în totalPrice; null la comenzile de dinainte să existe cost de livrare.
+    @Column(precision = 10, scale = 2)
+    private BigDecimal shippingCost;
+
+    // UTC, ca și createdAt. Null = comanda nu se anulează automat.
+    private LocalDateTime paymentDueAt;
 
     @Column(columnDefinition = "text")
     private String purchasedItems;
@@ -113,6 +123,30 @@ public class Order {
 
     public void setAddress(String address) {
         this.address = address;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public BigDecimal getShippingCost() {
+        return shippingCost;
+    }
+
+    public void setShippingCost(BigDecimal shippingCost) {
+        this.shippingCost = shippingCost;
+    }
+
+    public LocalDateTime getPaymentDueAt() {
+        return paymentDueAt;
+    }
+
+    public void setPaymentDueAt(LocalDateTime paymentDueAt) {
+        this.paymentDueAt = paymentDueAt;
     }
 
     public Customer getCustomer() {

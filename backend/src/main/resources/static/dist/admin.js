@@ -31,10 +31,26 @@ function onAdminAction(element, eventName, action, key = element.id || element) 
         }
     }));
 }
+// Null = sesiunea a expirat și formularul de login e deja afișat.
+function adminFetch(url_1) {
+    return __awaiter(this, arguments, void 0, function* (url, options = {}) {
+        const response = yield authFetch(url, options);
+        if (response.status !== 401 && response.status !== 403)
+            return response;
+        // Panoul rămâne în pagină, ascuns, ca să nu se piardă o editare începută.
+        document.getElementById('admin-panel').style.display = 'none';
+        document.getElementById('login-container').style.display = 'block';
+        document.getElementById('login-message').hidden = false;
+        document.getElementById('admin-pass').value = '';
+        return null;
+    });
+}
 function adminRequest(url_1) {
     return __awaiter(this, arguments, void 0, function* (url, options = {}) {
         try {
-            const response = yield authFetch(url, options);
+            const response = yield adminFetch(url, options);
+            if (!response)
+                return null;
             if (response.ok)
                 return response;
             alert(yield responseError(response));
@@ -50,8 +66,20 @@ function showAdminPanel() {
         document.getElementById('login-container').style.display = 'none';
         document.getElementById('admin-panel').style.display = 'block';
         yield fetchAdminCategories();
-        yield Promise.all([fetchAdminCacti(), fetchAdminOrders(), fetchPendingReviews()]);
+        // După reautentificare nu redesenăm produsele: s-ar pierde editarea în curs.
+        yield Promise.all([
+            allCactiCache.length ? undefined : fetchAdminCacti(),
+            fetchAdminOrders(),
+            fetchPendingReviews()
+        ]);
     });
+}
+const adminLogoutBtn = document.getElementById('admin-logout-btn');
+if (adminLogoutBtn) {
+    onAdminAction(adminLogoutBtn, 'click', () => __awaiter(void 0, void 0, void 0, function* () {
+        if (yield adminRequest(`${API_BASE}/api/auth/logout`, { method: 'POST' }))
+            window.location.reload();
+    }));
 }
 const loginBtn = document.getElementById('login-btn');
 if (loginBtn) {
@@ -114,7 +142,9 @@ function renderFilteredCategories() {
 function fetchAdminCategories() {
     return __awaiter(this, void 0, void 0, function* () {
         try {
-            const response = yield authFetch(`${API_BASE}/api/categories`);
+            const response = yield adminFetch(`${API_BASE}/api/categories`);
+            if (!response)
+                return;
             if (!response.ok)
                 throw new Error(yield responseError(response));
             allCategoriesCache = yield response.json();
@@ -217,6 +247,55 @@ function getFilteredCacti() {
     });
     return result;
 }
+// Micșorăm poza în browser: cele de telefon depășesc des limita de 5 MB,
+// iar canvas-ul aplică și rotația din EXIF, pe care serverul o ignoră.
+function shrinkImage(file) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const url = URL.createObjectURL(file);
+        try {
+            const image = new Image();
+            image.src = url;
+            yield image.decode();
+            const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+            const context = canvas.getContext('2d');
+            context.fillStyle = '#fff';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const blob = yield new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+            return blob || file;
+        }
+        catch (_a) {
+            return file; // Format necunoscut de browser: serverul răspunde cu eroarea potrivită.
+        }
+        finally {
+            URL.revokeObjectURL(url);
+        }
+    });
+}
+// Urcă poza aleasă și îi pune adresa în câmpul URL. False = încărcarea a eșuat.
+function uploadChosenImage(fileInput, urlInput) {
+    return __awaiter(this, void 0, void 0, function* () {
+        var _a;
+        const file = (_a = fileInput.files) === null || _a === void 0 ? void 0 : _a[0];
+        if (!file)
+            return true;
+        const form = new FormData();
+        form.append('file', yield shrinkImage(file), file.name);
+        const response = yield adminRequest(`${API_BASE}/api/images/upload`, { method: 'POST', body: form });
+        if (!response)
+            return false;
+        const uploaded = yield response.json();
+        if (typeof uploaded.imageUrl !== 'string' || !uploaded.imageUrl.trim()) {
+            throw new Error('Serverul nu a returnat adresa imaginii încărcate.');
+        }
+        urlInput.value = uploaded.imageUrl;
+        fileInput.value = '';
+        return true;
+    });
+}
 function editField(id, label, control, span = '') {
     return `<div class="${span}"><label class="edit-field-label" for="${id}">${label}</label>${control}</div>`;
 }
@@ -276,9 +355,10 @@ function renderAdminCacti(cacti) {
                 ${editField(`edit-category-${c.id}`, 'Subcategorie (gen)', `<select id="edit-category-${c.id}" class="edit-category admin-input" data-id="${c.id}">
                     ${categoryOptions(c.mainCategory, c.category)}
                     </select>`, 'edit-half-width')}
-                ${editField(`edit-desc-${c.id}`, 'Descriere', `<input type="text" id="edit-desc-${c.id}" class="edit-desc admin-input" value="${escapeHtml(c.description)}">`, 'edit-half-width')}
+                ${editField(`edit-desc-${c.id}`, 'Descriere', `<textarea id="edit-desc-${c.id}" class="edit-desc admin-input" maxlength="2000" rows="4" style="resize:vertical;">${escapeHtml(c.description)}</textarea>`, 'edit-full-width')}
                 ${editField(`edit-location-${c.id}`, 'Locație (origine)', `<input type="text" id="edit-location-${c.id}" class="edit-location admin-input" value="${escapeHtml(c.location || '')}" placeholder="ex: Mexic, Africa de Sud">`, 'edit-full-width')}
                 ${editField(`edit-image-${c.id}`, 'Imagine (URL)', `<input type="text" id="edit-image-${c.id}" class="edit-image admin-input" value="${escapeHtml(c.imageUrl)}">`, 'edit-full-width')}
+                ${editField(`edit-image-file-${c.id}`, 'sau încarcă o poză nouă', `<input type="file" id="edit-image-file-${c.id}" class="edit-image-file admin-input" accept="image/*">`, 'edit-full-width')}
                 <label class="hybrid-toggle edit-full-width">
                     <input type="checkbox" class="edit-hybrid" ${c.hybrid === true ? 'checked' : ''}>
                     <span>Hibrid</span>
@@ -317,6 +397,8 @@ function renderAdminCacti(cacti) {
         const id = (_a = e.target.closest("[data-id]")) === null || _a === void 0 ? void 0 : _a.getAttribute("data-id");
         const p = document.querySelector(`.edit-panel[data-id="${id}"]`);
         if (!p)
+            return;
+        if (!(yield uploadChosenImage(p.querySelector('.edit-image-file'), p.querySelector('.edit-image'))))
             return;
         const u = {
             version: Number(p.getAttribute('data-version')),
@@ -357,7 +439,9 @@ function renderAdminCacti(cacti) {
 function fetchAdminCacti() {
     return __awaiter(this, void 0, void 0, function* () {
         try {
-            const r = yield authFetch(`${API_BASE}/api/cacti/all`);
+            const r = yield adminFetch(`${API_BASE}/api/cacti/all`);
+            if (!r)
+                return;
             if (!r.ok)
                 throw new Error(yield responseError(r));
             allCactiCache = yield r.json();
@@ -381,7 +465,7 @@ if (adminSort)
 const addCactusBtn = document.getElementById('add-new-cactus-btn');
 if (addCactusBtn) {
     onAdminAction(addCactusBtn, 'click', () => __awaiter(void 0, void 0, void 0, function* () {
-        let imageUrl = document.getElementById('new-cactus-image').value.trim();
+        const imageInput = document.getElementById('new-cactus-image');
         const fileInput = document.getElementById('new-cactus-file');
         const newCactus = {
             name: document.getElementById('new-cactus-name').value.trim(),
@@ -390,7 +474,7 @@ if (addCactusBtn) {
             mainCategory: document.getElementById('new-cactus-main-category').value,
             category: document.getElementById('new-cactus-category').value,
             description: document.getElementById('new-cactus-desc').value.trim(),
-            imageUrl,
+            imageUrl: '',
             stock: Number(document.getElementById('new-cactus-stock').value) || 0,
             location: document.getElementById('new-cactus-location').value.trim(),
             hybrid: document.getElementById('new-cactus-hybrid').checked
@@ -399,23 +483,9 @@ if (addCactusBtn) {
             alert("Completeaza campurile obligatorii!");
             return;
         }
-        if (fileInput.files && fileInput.files.length > 0) {
-            const fd = new FormData();
-            fd.append('file', fileInput.files[0]);
-            const ur = yield adminRequest(`${API_BASE}/api/images/upload`, {
-                method: 'POST', body: fd
-            });
-            if (!ur)
-                return;
-            const uploaded = yield ur.json();
-            if (typeof uploaded.imageUrl !== 'string' || !uploaded.imageUrl.trim()) {
-                throw new Error('Serverul nu a returnat adresa imaginii încărcate.');
-            }
-            imageUrl = uploaded.imageUrl;
-            newCactus.imageUrl = imageUrl;
-            document.getElementById('new-cactus-image').value = imageUrl;
-            fileInput.value = '';
-        }
+        if (!(yield uploadChosenImage(fileInput, imageInput)))
+            return;
+        newCactus.imageUrl = imageInput.value.trim();
         if (!(yield adminRequest(`${API_BASE}/api/cacti`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(newCactus)
@@ -443,10 +513,10 @@ function renderOrderRows(orders) {
     tb.innerHTML = orders.map(o => `
         <tr>
             <td>#${o.id}<br><small>${escapeHtml(formatOrderDate(o.createdAt))}</small></td>
-            <td>${escapeHtml(o.customerName)}<br><span style="font-size:0.8em; color:#59645c;">${escapeHtml(o.email)}</span></td>
+            <td>${escapeHtml(o.customerName)}<br><span style="font-size:0.8em; color:#59645c;">${escapeHtml(o.email)}${o.phone ? `<br>${escapeHtml(o.phone)}` : ''}</span></td>
             <td>${escapeHtml(o.address)}</td>
             <td>${escapeHtml(o.purchasedItems)}</td>
-            <td style="color:#b32626; font-weight:bold;">${formatPrice(o.totalPrice)} RON</td>
+            <td style="color:#b32626; font-weight:bold;">${formatPrice(o.totalPrice)} RON${o.shippingCost ? `<br><small style="color:#59645c; font-weight:normal;">livrare ${formatPrice(o.shippingCost)}</small>` : ''}</td>
             <td><select class="order-status-select admin-input" data-id="${o.id}" aria-label="Status comandă ${o.id}" ${(ORDER_STATUS_TRANSITIONS[o.status] || []).length === 0 ? 'disabled' : ''} style="padding:6px;">
                 ${[o.status, ...(ORDER_STATUS_TRANSITIONS[o.status] || [])].map(s => `<option value="${escapeHtml(s)}" ${s === o.status ? 'selected' : ''}>${escapeHtml(s)}</option>`).join("")}
             </select></td>
@@ -475,6 +545,7 @@ function getFilteredOrders() {
     return allOrdersCache.filter(o => {
         const matchQ = o.customerName.toLowerCase().includes(q)
             || o.email.toLowerCase().includes(q)
+            || (o.phone || '').includes(q)
             || o.purchasedItems.toLowerCase().includes(q)
             || String(o.id).includes(q);
         let matchF = true;
@@ -488,9 +559,11 @@ function getFilteredOrders() {
 function fetchAdminOrders() {
     return __awaiter(this, void 0, void 0, function* () {
         try {
-            const r = yield authFetch(`${API_BASE}/api/orders`);
+            const r = yield adminFetch(`${API_BASE}/api/orders`);
+            if (!r)
+                return;
             if (!r.ok)
-                throw new Error('Neautorizat');
+                throw new Error(yield responseError(r));
             allOrdersCache = yield r.json();
             renderOrderRows(getFilteredOrders());
             updateStats();
@@ -512,7 +585,9 @@ function fetchPendingReviews() {
         if (!container)
             return;
         try {
-            const r = yield authFetch(`${API_BASE}/api/reviews/pending`);
+            const r = yield adminFetch(`${API_BASE}/api/reviews/pending`);
+            if (!r)
+                return;
             if (!r.ok)
                 throw new Error(yield responseError(r));
             const reviews = yield r.json();

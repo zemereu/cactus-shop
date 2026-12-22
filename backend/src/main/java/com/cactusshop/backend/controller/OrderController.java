@@ -4,7 +4,10 @@ import com.cactusshop.backend.dto.OrderRequestDTO;
 import com.cactusshop.backend.dto.OrderStatusResponseDTO;
 import com.cactusshop.backend.dto.OrderStatusUpdateDTO;
 import com.cactusshop.backend.model.Order;
+import com.cactusshop.backend.security.ClientIpResolver;
+import com.cactusshop.backend.security.LoginRateLimiter;
 import com.cactusshop.backend.service.OrderService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -13,6 +16,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -20,6 +25,12 @@ public class OrderController {
 
     @Autowired
     private OrderService orderService;
+
+    @Autowired
+    private LoginRateLimiter rateLimiter;
+
+    @Autowired
+    private ClientIpResolver clientIpResolver;
 
     @GetMapping("/my")
     public ResponseEntity<?> getMyOrders(Authentication authentication) {
@@ -33,7 +44,16 @@ public class OrderController {
 
     @PostMapping
     public ResponseEntity<?> placeOrder(@Valid @RequestBody OrderRequestDTO request, Authentication authentication,
-                                        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+                                        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+                                        HttpServletRequest httpRequest) {
+        // Comanda scade stocul și trimite email, deci nu poate rămâne nelimitată.
+        String email = request.email().trim().toLowerCase(java.util.Locale.ROOT);
+        if (!rateLimiter.tryAcquire("order-ip", clientIpResolver.resolve(httpRequest), 10)
+                || !rateLimiter.tryAcquire("order-email", email, 10)) {
+            return ResponseEntity.status(429).header("Retry-After", "900")
+                    .body(Map.of("error", "Prea multe comenzi într-un timp scurt. Reîncearcă peste 15 minute."));
+        }
+
         try {
             // /api/orders e permitAll (comenzi guest permise), deci Spring Security
             // populează Authentication cu un token ANONIM pentru cei nelogați —
@@ -65,6 +85,15 @@ public class OrderController {
                     .body("Nu am găsit nicio comandă cu aceste date.");
         }
         return ResponseEntity.ok(result);
+    }
+
+    // Checkout-ul întreabă aici dacă o cerere cu răspuns pierdut a creat totuși comanda.
+    // Cheia e un UUID aleator, cunoscut doar de browserul care a trimis comanda.
+    @GetMapping("/attempt/{key}")
+    public ResponseEntity<OrderStatusResponseDTO> findAttempt(@PathVariable UUID key) {
+        return orderService.findByAttempt(key)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 
     @PutMapping("/{id}/status")

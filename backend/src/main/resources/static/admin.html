@@ -91,6 +91,7 @@
 <!-- Login -->
 <div id="login-container" style="max-width: 400px; margin: 50px auto; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); text-align: center; border: 2px solid #2f694b;" class="site-panel">
     <h3 style="color: #2f694b;">Autentificare Admin</h3>
+    <p id="login-message" role="status" style="color: #b32626;" hidden>Sesiunea a expirat. Autentifică-te din nou. Ce ai completat în panou s-a păstrat.</p>
     <input type="text" id="admin-user" placeholder="Nume utilizator" class="admin-input" style="width: 90%; margin-bottom: 15px;">
     <input type="password" id="admin-pass" placeholder="Parolă" class="admin-input" style="width: 90%; margin-bottom: 20px;">
     <button id="login-btn" class="admin-btn btn-primary" style="width: 100%;">Login</button>
@@ -98,6 +99,10 @@
 
 <!-- Panoul principal -->
 <div id="admin-panel" style="display: none; max-width: 1100px; margin: 0 auto;">
+
+    <div style="text-align: right; margin-bottom: 10px;">
+        <button id="admin-logout-btn" class="admin-btn btn-dark btn-sm"><i class="fa-solid fa-right-from-bracket"></i> Deconectare</button>
+    </div>
 
     <!-- Statistici rapide -->
     <div class="stats-row">
@@ -172,7 +177,7 @@
                     <option value="Suculente">Suculente</option>
                 </select>
                 <select id="new-cactus-category" class="admin-input" style="grid-column: 1 / -1;"></select>
-                <input type="text" id="new-cactus-desc" placeholder="Descriere" class="admin-input" style="grid-column: 1 / -1;">
+                <textarea id="new-cactus-desc" placeholder="Descriere" maxlength="2000" rows="4" class="admin-input" style="grid-column: 1 / -1; resize: vertical;"></textarea>
                 <input type="text" id="new-cactus-location" placeholder="Locație (ex: Mexic, Africa de Sud)" class="admin-input" style="grid-column: 1 / -1;">
                 <div style="grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                     <input type="text" id="new-cactus-image" placeholder="Link imagine (URL)" class="admin-input" style="flex-grow: 1;">
@@ -205,7 +210,7 @@
         <!-- TAB: Comenzi -->
         <div id="tab-orders" class="tab-content">
             <div class="toolbar">
-                <input type="text" id="admin-order-search" placeholder="Caută după nume, email..." class="admin-input search-input">
+                <input type="text" id="admin-order-search" placeholder="Caută după nume, email, telefon..." class="admin-input search-input">
                 <select id="admin-order-filter" class="admin-input">
                     <option value="active">Comenzi active</option>
                     <option value="archived">Arhivă (livrate)</option>

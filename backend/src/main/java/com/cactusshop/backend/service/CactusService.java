@@ -4,6 +4,7 @@ import com.cactusshop.backend.dto.CactusRequestDTO;
 import com.cactusshop.backend.model.Cactus;
 import com.cactusshop.backend.repository.CactusRepository;
 import com.cactusshop.backend.repository.CategoryRepository;
+import com.cactusshop.backend.repository.OrderRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -20,6 +21,9 @@ public class CactusService {
 
     @Autowired
     private CategoryRepository categoryRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
 
     private void validateCategory(CactusRequestDTO request) {
         if (categoryRepository.findByNameAndMainCategory(
@@ -144,6 +148,7 @@ public class CactusService {
         return cactusRepository.save(cactus);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void hardDeleteCactus(Long id) {
         Cactus cactus = cactusRepository.findById(id)
                 .orElseThrow(() ->
@@ -152,6 +157,11 @@ public class CactusService {
         if (cactus.isActive()) {
             throw new IllegalStateException(
                     "Dezactiveaza produsul inainte de a-l sterge definitiv.");
+        }
+
+        if (orderRepository.hasOpenOrderFor(id)) {
+            throw new IllegalStateException(
+                    "Produsul apare în comenzi neexpediate. Finalizează sau anulează întâi comenzile.");
         }
 
         cactusRepository.delete(cactus);

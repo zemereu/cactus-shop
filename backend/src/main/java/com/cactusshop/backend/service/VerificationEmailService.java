@@ -1,8 +1,10 @@
 package com.cactusshop.backend.service;
 
+import com.cactusshop.backend.model.Order;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
@@ -13,6 +15,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
@@ -22,22 +27,26 @@ public class VerificationEmailService {
     private final String apiKey;
     private final String from;
     private final String publicUrl;
+    private final ShopSettings settings;
     private final JsonMapper json = JsonMapper.builder().build();
 
     @Autowired
     public VerificationEmailService(
             @Value("${BREVO_API_KEY:}") String apiKey,
             @Value("${app.mail.from:}") String from,
-            @Value("${app.public-url}") String publicUrl) {
+            @Value("${app.public-url}") String publicUrl,
+            ShopSettings settings) {
         this(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
-                apiKey, from, publicUrl);
+                apiKey, from, publicUrl, settings);
     }
 
-    VerificationEmailService(HttpClient client, String apiKey, String from, String publicUrl) {
+    VerificationEmailService(HttpClient client, String apiKey, String from, String publicUrl,
+                             ShopSettings settings) {
         this.client = client;
         this.apiKey = apiKey;
         this.from = from;
         this.publicUrl = publicUrl;
+        this.settings = settings;
     }
 
     public void send(String email, String token) {
@@ -62,17 +71,89 @@ public class VerificationEmailService {
                         + "\">Resetează parola</a></p><p>Dacă nu ai cerut resetarea, ignoră acest mesaj.</p>");
     }
 
-    public void sendOrderConfirmation(com.cactusshop.backend.model.Order order) {
-        String text = "Comanda #" + order.getId() + " a fost înregistrată.\n"
-                + order.getPurchasedItems() + "\nTotal: " + order.getTotalPrice().setScale(2)
-                + " RON\nStatus: " + order.getStatus() + "\nCod comandă: " + order.getOrderToken()
-                + "\nPoți verifica statusul folosind codul și emailul la "
-                + publicUrl.replaceAll("/+$", "") + "/orders.html"
-                + "\nAcest mesaj confirmă înregistrarea comenzii, nu plata.";
+    @Async
+    public void sendOrderConfirmation(Order order) {
+        sendOrderMessage(order, order.getEmail(), "Confirmare comandă #" + order.getId() + " — Cactus Shop",
+                "Comanda #" + order.getId() + " a fost înregistrată.\n\n"
+                        + summary(order)
+                        + "\n\n" + paymentDetails(order)
+                        + "\n\nCod comandă: " + order.getOrderToken()
+                        + "\nPoți verifica statusul folosind codul și emailul la " + page("orders.html")
+                        + "\nAcest mesaj confirmă înregistrarea comenzii, nu plata.");
+    }
 
-        sendMessage(order.getEmail(), "Confirmare comandă #" + order.getId() + " — Cactus Shop",
-                text, "<p>" + org.springframework.web.util.HtmlUtils.htmlEscape(text)
-                        .replace("\n", "<br>") + "</p>");
+    @Async
+    public void sendNewOrderNotification(Order order) {
+        if (settings.getOrderNotifyEmail().isEmpty()) return;
+
+        sendOrderMessage(order, settings.getOrderNotifyEmail(),
+                "Comandă nouă #" + order.getId() + " — " + order.getTotalPrice().setScale(2) + " RON",
+                "Client: " + order.getCustomerName()
+                        + "\nTelefon: " + order.getPhone()
+                        + "\nEmail: " + order.getEmail()
+                        + "\n\n" + summary(order)
+                        + "\n\nVezi comanda în " + page("admin.html"));
+    }
+
+    @Async
+    public void sendOrderStatus(Order order, boolean unpaidInTime) {
+        String message = switch (order.getStatus()) {
+            case "Plătită - în pregătire" -> "Am primit plata. Pregătim comanda pentru livrare.";
+            case "Expediată" -> "Comanda a fost predată pentru livrare.";
+            case "Livrată" -> "Comanda a fost livrată. Îți mulțumim!";
+            case "Anulată" -> unpaidInTime
+                    ? "Comanda a fost anulată automat, pentru că plata nu a fost confirmată la timp."
+                    + " Dacă ai plătit deja, contactează-ne."
+                    : "Comanda a fost anulată.";
+            default -> null;
+        };
+        if (message == null) return;
+
+        sendOrderMessage(order, order.getEmail(),
+                "Comanda #" + order.getId() + ": " + order.getStatus() + " — Cactus Shop",
+                message + "\n\n" + summary(order));
+    }
+
+    private String summary(Order order) {
+        String shipping = order.getShippingCost() == null
+                ? "" : "\nLivrare: " + order.getShippingCost().setScale(2) + " RON";
+
+        return "Produse: " + order.getPurchasedItems() + shipping
+                + "\nTotal: " + order.getTotalPrice().setScale(2) + " RON"
+                + "\nAdresă: " + order.getAddress();
+    }
+
+    private String paymentDetails(Order order) {
+        String due = order.getPaymentDueAt() == null ? "" : "\nPlătește până la "
+                + order.getPaymentDueAt().atZone(ZoneOffset.UTC)
+                .withZoneSameInstant(ZoneId.of("Europe/Bucharest"))
+                .format(DateTimeFormatter.ofPattern("dd.MM.yyyy, HH:mm"))
+                + ". După acest termen, comanda se anulează automat.";
+
+        if (settings.getIban().isEmpty()) {
+            return "Contactează-ne pentru datele de plată." + due;
+        }
+
+        return "Plata prin transfer bancar:"
+                + "\nIBAN: " + settings.getIban()
+                + "\nBanca: " + settings.getBank()
+                + "\nTitular: " + settings.getHolder()
+                + "\nDetalii plată: Comanda " + order.getId() + due;
+    }
+
+    private String page(String name) {
+        return publicUrl.replaceAll("/+$", "") + "/" + name;
+    }
+
+    // Rulează în fundal: o problemă la email nu trebuie să afecteze comanda.
+    private void sendOrderMessage(Order order, String to, String subject, String text) {
+        try {
+            sendMessage(to, subject, text, "<p>"
+                    + org.springframework.web.util.HtmlUtils.htmlEscape(text).replace("\n", "<br>") + "</p>");
+        } catch (RuntimeException ex) {
+            org.slf4j.LoggerFactory.getLogger(VerificationEmailService.class)
+                    .warn("Email not confirmed for order {} ({})", order.getId(), subject);
+        }
     }
 
     private void sendMessage(String email, String subject, String text, String html) {

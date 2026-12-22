@@ -19,17 +19,22 @@ window.addEventListener('storage', event => {
 if (cart.length === 0) {
     window.location.href = 'shop.html';
 }
+// Null până când serverul confirmă costul de livrare.
+let shopConfig = null;
+function cartTotalCents() {
+    var _a;
+    return cart.reduce((sum, item) => sum + Math.round(item.price * 100), 0)
+        + Math.round(((_a = shopConfig === null || shopConfig === void 0 ? void 0 : shopConfig.shippingCost) !== null && _a !== void 0 ? _a : 0) * 100);
+}
 function renderCheckoutItems() {
     const container = document.getElementById('checkout-items');
     const totalEl = document.getElementById('checkout-total');
     if (!container || !totalEl)
         return;
     const grouped = groupCartItems(cart);
-    let total = 0;
     let html = '';
     grouped.forEach(({ item, qty }) => {
         const line = Math.round(item.price * 100) * qty;
-        total += line;
         html += `
             <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px dashed #eee; font-size: 0.95em;">
                 <div>
@@ -41,9 +46,26 @@ function renderCheckoutItems() {
             </div>`;
     });
     container.innerHTML = html;
-    totalEl.innerText = (total / 100).toFixed(2);
+    totalEl.innerText = (cartTotalCents() / 100).toFixed(2);
+    const shippingEl = document.getElementById('checkout-shipping');
+    if (shippingEl && shopConfig) {
+        shippingEl.innerText = shopConfig.shippingCost > 0
+            ? `${shopConfig.shippingCost.toFixed(2)} RON`
+            : 'gratuită';
+    }
 }
 renderCheckoutItems();
+// Dacă eșuează, reîncercăm la trimiterea comenzii.
+const configRequest = fetchShopConfig().then(config => {
+    shopConfig = config;
+    renderCheckoutItems();
+}).catch(() => { });
+const phoneInput = document.getElementById('checkout-phone');
+// Aceeași regulă ca în OrderRequestDTO.
+function isValidPhone(value) {
+    const digits = value.replace(/[^0-9]/g, '').length;
+    return /^[+0-9() .-]{9,30}$/.test(value) && digits >= 9 && digits <= 15;
+}
 // Datele contului autentificat
 let isLoggedIn = false;
 function prefillFromAccount() {
@@ -56,6 +78,10 @@ function prefillFromAccount() {
             document.getElementById('checkout-name').value = profile.name || '';
             document.getElementById('checkout-email').value = profile.email || '';
             document.getElementById('checkout-address').value = profile.address || '';
+            phoneInput.value = profile.phone || '';
+            // Cerem telefonul aici dacă nu e salvat în cont.
+            const hasPhone = isValidPhone(phoneInput.value.trim());
+            document.getElementById('checkout-phone-field').style.display = hasPhone ? 'none' : 'block';
             const formFields = document.getElementById('checkout-fields');
             const info = document.getElementById('logged-in-info');
             const loggedName = document.getElementById('checkout-logged-name');
@@ -70,6 +96,7 @@ function prefillFromAccount() {
             <div style="display: flex; flex-direction: column; gap: 6px; font-size: 0.95em;">
                 <div><i class="fa-solid fa-envelope" style="color: #2f694b; width: 20px;"></i> ${escapeHtml(profile.email)}</div>
                 <div><i class="fa-solid fa-location-dot" style="color: #2f694b; width: 20px;"></i> ${escapeHtml(profile.address || 'Fără adresă salvată')}</div>
+                ${hasPhone ? `<div><i class="fa-solid fa-phone" style="color: #2f694b; width: 20px;"></i> ${escapeHtml(phoneInput.value)}</div>` : ''}
             </div>
             ${!profile.address ? '<p style="color: #b32626; margin: 8px 0 0; font-size: 0.85em;"><i class="fa-solid fa-triangle-exclamation"></i> Adaugă o adresă în <a href="account.html" style="color: #2f694b; font-weight: bold;">contul tău</a> înainte de a comanda.</p>' : ''}
         `;
@@ -85,9 +112,70 @@ const CHECKOUT_ATTEMPT_KEY = 'checkoutAttempt';
 const checkoutSubmitBtn = document.getElementById('submit-order-btn');
 let checkoutSubmitting = false;
 let checkoutCompleted = false;
+function readPendingAttempt() {
+    try {
+        const stored = JSON.parse(sessionStorage.getItem(CHECKOUT_ATTEMPT_KEY) || 'null');
+        return stored && typeof stored.key === 'string' && typeof stored.body === 'string' ? stored : null;
+    }
+    catch (_a) {
+        return null;
+    }
+}
+// Spune dacă o cerere cu răspuns pierdut a creat totuși comanda.
+function findPlacedOrder(key) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const response = yield fetch(`${API_BASE}/api/orders/attempt/${encodeURIComponent(key)}`);
+        if (response.status === 404)
+            return null;
+        if (!response.ok) {
+            throw new Error('Nu am putut verifica dacă încercarea anterioară a fost înregistrată. Reîncearcă în câteva momente.');
+        }
+        return response.json();
+    });
+}
+function finishCheckout(order, orderedIds, fromEarlierAttempt) {
+    checkoutCompleted = true;
+    // Eliminăm doar cantitățile comandate, păstrând adăugările din alte taburi.
+    const ordered = new Map();
+    orderedIds.forEach(id => ordered.set(id, (ordered.get(id) || 0) + 1));
+    const remaining = loadCartFromStorage().filter(item => {
+        const left = ordered.get(item.id) || 0;
+        if (left === 0)
+            return true;
+        ordered.set(item.id, left - 1);
+        return false;
+    });
+    if (saveCartToStorage(remaining)) {
+        try {
+            sessionStorage.removeItem(CHECKOUT_ATTEMPT_KEY);
+        }
+        catch (_a) {
+        }
+    }
+    document.querySelector('main > div > div[style*="display: flex"]').style.display = 'none';
+    const confirm = document.getElementById('order-confirmation');
+    confirm.style.display = 'block';
+    confirm.innerHTML = `
+        <i class="fa-solid fa-circle-check" style="font-size: 3em; color: #2f694b; margin-bottom: 15px;"></i>
+        <h3 style="color: #2f694b; margin: 0 0 10px;">Comanda #${order.id} a fost plasată!</h3>
+        ${fromEarlierAttempt ? '<p role="status" style="background: #fff3e0; padding: 12px; border-radius: 8px;">Prima încercare fusese deja înregistrată, cu datele și produsele de atunci. Modificările făcute după aceea nu sunt incluse. Contactează-ne dacă trebuie schimbat ceva.</p>' : ''}
+        <p>Total de plată: <strong>${Number(order.totalPrice).toFixed(2)} RON</strong></p>
+        <p style="color: #555; margin: 0 0 15px;">Codul comenzii tale:</p>
+        <code style="background: #f0edd4; padding: 8px 16px; border-radius: 6px; font-size: 1.2em; font-weight: bold; display: inline-block; margin-bottom: 15px;">${escapeHtml(order.orderToken)}</code>
+        <p style="color: #555; font-size: 0.9em;">Salvează codul pentru verificare ulterioară.</p>
+        ${paymentDetailsHtml(order, shopConfig)}
+        <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: center;">
+            <a href="orders.html" style="background: #2f694b; color: #fdf2b8; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold;">
+                <i class="fa-solid fa-box"></i> Vezi comenzile
+            </a>
+            <a href="shop.html" style="background: #FF9800; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold;">
+                <i class="fa-solid fa-cart-shopping"></i> Continuă cumpărăturile
+            </a>
+        </div>`;
+}
 if (checkoutSubmitBtn) {
     checkoutSubmitBtn.addEventListener('click', () => __awaiter(void 0, void 0, void 0, function* () {
-        yield accountPrefill;
+        yield Promise.all([accountPrefill, configRequest]);
         if (checkoutSubmitting || checkoutCompleted)
             return;
         cart.splice(0, cart.length, ...loadCartFromStorage());
@@ -121,6 +209,10 @@ if (checkoutSubmitBtn) {
                     return;
             }
         }
+        const phoneVal = phoneInput.value.trim();
+        phoneInput.setCustomValidity(isValidPhone(phoneVal) ? '' : 'Introdu un număr de telefon valid.');
+        if (!phoneInput.reportValidity())
+            return;
         checkoutSubmitting = true;
         checkoutSubmitBtn.setAttribute('disabled', 'true');
         checkoutSubmitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Se procesează...';
@@ -128,17 +220,34 @@ if (checkoutSubmitBtn) {
             const body = JSON.stringify({
                 customerName: nameVal,
                 email: emailVal,
+                phone: phoneVal,
                 address: addressVal,
                 cactusIds: cart.map(item => item.id).sort((a, b) => a - b),
-                expectedTotal: (cart.reduce((sum, item) => sum + Math.round(item.price * 100), 0) / 100).toFixed(2)
+                expectedTotal: (cartTotalCents() / 100).toFixed(2)
             });
-            const stored = sessionStorage.getItem(CHECKOUT_ATTEMPT_KEY);
-            const pending = stored ? JSON.parse(stored) : null;
-            if (pending && (typeof pending.key !== 'string' || pending.body !== body)) {
-                throw new Error('Există o comandă cu rezultat neconfirmat. Reîncearcă folosind aceleași produse și date pentru a evita o comandă dublă.');
+            let pending = readPendingAttempt();
+            // Datele s-au schimbat după o încercare cu rezultat incert: întrebăm serverul,
+            // ca să nu blocăm clientul și nici să nu dublăm comanda.
+            if (pending && pending.body !== body) {
+                const placed = yield findPlacedOrder(pending.key);
+                if (placed) {
+                    finishCheckout(placed, JSON.parse(pending.body).cactusIds, true);
+                    return;
+                }
+                sessionStorage.removeItem(CHECKOUT_ATTEMPT_KEY);
+                pending = null;
             }
             // Reîncercarea ajunge la server chiar dacă prima cerere a consumat ultimul produs.
             if (!pending) {
+                const config = yield fetchShopConfig().catch(() => {
+                    throw new Error('Nu am putut verifica costul de livrare. Coșul a fost păstrat. Reîncearcă mai târziu.');
+                });
+                const shippingChanged = config.shippingCost !== (shopConfig === null || shopConfig === void 0 ? void 0 : shopConfig.shippingCost);
+                shopConfig = config;
+                if (shippingChanged) {
+                    renderCheckoutItems();
+                    throw new Error('Costul de livrare s-a actualizat. Verifică totalul și apasă din nou Trimite Comanda pentru confirmare.');
+                }
                 const cartCounts = groupCartItems(cart);
                 const problems = [];
                 const prices = new Map();
@@ -187,49 +296,7 @@ if (checkoutSubmitBtn) {
                 }
                 throw new Error(errText);
             }
-            const order = yield response.json();
-            checkoutCompleted = true;
-            // Eliminăm doar cantitățile comandate, păstrând adăugările din alte taburi.
-            const purchased = groupCartItems(cart);
-            const remaining = loadCartFromStorage().filter(item => {
-                const entry = purchased.get(item.id);
-                if (!entry || entry.qty === 0)
-                    return true;
-                entry.qty--;
-                return false;
-            });
-            if (saveCartToStorage(remaining)) {
-                try {
-                    sessionStorage.removeItem(CHECKOUT_ATTEMPT_KEY);
-                }
-                catch (_a) {
-                }
-            }
-            document.querySelector('main > div > div[style*="display: flex"]').style.display = 'none';
-            const confirm = document.getElementById('order-confirmation');
-            confirm.style.display = 'block';
-            confirm.innerHTML = `
-                <i class="fa-solid fa-circle-check" style="font-size: 3em; color: #2f694b; margin-bottom: 15px;"></i>
-                <h3 style="color: #2f694b; margin: 0 0 10px;">Comanda a fost plasată!</h3>
-                <p>Total de plată: <strong>${Number(order.totalPrice).toFixed(2)} RON</strong></p>
-                <p style="color: #555; margin: 0 0 15px;">Codul comenzii tale:</p>
-                <code style="background: #f0edd4; padding: 8px 16px; border-radius: 6px; font-size: 1.2em; font-weight: bold; display: inline-block; margin-bottom: 15px;">${escapeHtml(order.orderToken)}</code>
-                <p style="color: #555; font-size: 0.9em;">Salvează codul pentru verificare ulterioară.</p>
-                <div style="background: #f8f4e0; padding: 15px; border-radius: 8px; margin-top: 15px; text-align: left; font-size: 0.9em;">
-                    <p style="margin: 0 0 8px; font-weight: bold; color: #2f694b;"><i class="fa-solid fa-building-columns"></i> Date transfer bancar:</p>
-                    <p style="margin: 0;">IBAN: <strong>${BANK_TRANSFER_INFO.iban}</strong></p>
-                    <p style="margin: 4px 0;">Banca: ${BANK_TRANSFER_INFO.bank}</p>
-                    <p style="margin: 4px 0;">Titular: ${BANK_TRANSFER_INFO.holder}</p>
-                    <p style="margin: 8px 0 0; color: #666;">Menționează codul <strong>${escapeHtml(order.orderToken)}</strong> în detaliile plății.</p>
-                </div>
-                <div style="margin-top: 20px; display: flex; gap: 10px; justify-content: center;">
-                    <a href="orders.html" style="background: #2f694b; color: #fdf2b8; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold;">
-                        <i class="fa-solid fa-box"></i> Vezi comenzile
-                    </a>
-                    <a href="shop.html" style="background: #FF9800; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: bold;">
-                        <i class="fa-solid fa-cart-shopping"></i> Continuă cumpărăturile
-                    </a>
-                </div>`;
+            finishCheckout(yield response.json(), cart.map(item => item.id), false);
         }
         catch (e) {
             if (errorEl) {

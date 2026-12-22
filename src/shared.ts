@@ -1,9 +1,3 @@
-const BANK_TRANSFER_INFO = {
-    iban: "RO00 XXXX 0000 0000 0000 0000",
-    bank: "Numele Băncii",
-    holder: "Numele Titularului / Firmei"
-};
-
 // Keep aligned with OrderService.STATUS_TRANSITIONS; the server enforces the rules.
 const ORDER_STATUS_TRANSITIONS: Record<string, readonly string[]> = {
     'Neplătită': ['Plătită - în pregătire', 'Anulată'],
@@ -99,6 +93,8 @@ interface Order {
     id: number;
     customerName: string;
     email: string;
+    phone?: string | null;
+    shippingCost?: number | null;
     address: string;
     totalPrice: number;
     purchasedItems: string;
@@ -169,6 +165,44 @@ function formatOrderDate(value?: string): string {
         : date.toLocaleString('ro-RO', {
             timeZone: 'Europe/Bucharest'
         });
+}
+
+// Costul de livrare și datele bancare vin din variabilele de mediu ale serverului.
+interface ShopConfig {
+    shippingCost: number;
+    iban: string;
+    bank: string;
+    holder: string;
+}
+
+async function fetchShopConfig(): Promise<ShopConfig> {
+    const response = await fetch(`${API_BASE}/api/config`);
+    if (!response.ok) throw new Error(await responseError(response));
+    const config = await response.json();
+    if (!config || !Number.isFinite(config.shippingCost) || config.shippingCost < 0) {
+        throw new Error('Configurație invalidă a magazinului.');
+    }
+    return config as ShopConfig;
+}
+
+function paymentDetailsHtml(order: { id: number; paymentDueAt?: string | null }, config: ShopConfig | null): string {
+    const bank = !config
+        ? '<p>Nu am putut încărca datele de plată. Le găsești și în emailul de confirmare.</p>'
+        : !config.iban
+            ? '<p>Contactează-ne pentru datele de plată.</p>'
+            : `<p>IBAN: <strong>${escapeHtml(config.iban)}</strong></p>
+                <p>Banca: ${escapeHtml(config.bank)}</p>
+                <p>Titular: ${escapeHtml(config.holder)}</p>
+                <p>Detalii plată: <strong>Comanda ${order.id}</strong></p>`;
+
+    const due = order.paymentDueAt
+        ? `<p>Plătește până la <strong>${escapeHtml(formatOrderDate(order.paymentDueAt))}</strong>. După acest termen, comanda se anulează automat.</p>`
+        : '';
+
+    return `<div class="payment-details">
+        <p class="payment-details-title"><i class="fa-solid fa-building-columns" aria-hidden="true"></i> Date transfer bancar</p>
+        ${bank}${due}
+    </div>`;
 }
 
 async function initAccountDropdown() {

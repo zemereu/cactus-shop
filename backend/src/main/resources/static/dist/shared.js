@@ -8,11 +8,6 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
         step((generator = generator.apply(thisArg, _arguments || [])).next());
     });
 };
-const BANK_TRANSFER_INFO = {
-    iban: "RO00 XXXX 0000 0000 0000 0000",
-    bank: "Numele Băncii",
-    holder: "Numele Titularului / Firmei"
-};
 // Keep aligned with OrderService.STATUS_TRANSITIONS; the server enforces the rules.
 const ORDER_STATUS_TRANSITIONS = {
     'Neplătită': ['Plătită - în pregătire', 'Anulată'],
@@ -117,6 +112,35 @@ function formatOrderDate(value) {
         : date.toLocaleString('ro-RO', {
             timeZone: 'Europe/Bucharest'
         });
+}
+function fetchShopConfig() {
+    return __awaiter(this, void 0, void 0, function* () {
+        const response = yield fetch(`${API_BASE}/api/config`);
+        if (!response.ok)
+            throw new Error(yield responseError(response));
+        const config = yield response.json();
+        if (!config || !Number.isFinite(config.shippingCost) || config.shippingCost < 0) {
+            throw new Error('Configurație invalidă a magazinului.');
+        }
+        return config;
+    });
+}
+function paymentDetailsHtml(order, config) {
+    const bank = !config
+        ? '<p>Nu am putut încărca datele de plată. Le găsești și în emailul de confirmare.</p>'
+        : !config.iban
+            ? '<p>Contactează-ne pentru datele de plată.</p>'
+            : `<p>IBAN: <strong>${escapeHtml(config.iban)}</strong></p>
+                <p>Banca: ${escapeHtml(config.bank)}</p>
+                <p>Titular: ${escapeHtml(config.holder)}</p>
+                <p>Detalii plată: <strong>Comanda ${order.id}</strong></p>`;
+    const due = order.paymentDueAt
+        ? `<p>Plătește până la <strong>${escapeHtml(formatOrderDate(order.paymentDueAt))}</strong>. După acest termen, comanda se anulează automat.</p>`
+        : '';
+    return `<div class="payment-details">
+        <p class="payment-details-title"><i class="fa-solid fa-building-columns" aria-hidden="true"></i> Date transfer bancar</p>
+        ${bank}${due}
+    </div>`;
 }
 function initAccountDropdown() {
     return __awaiter(this, void 0, void 0, function* () {

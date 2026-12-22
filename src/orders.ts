@@ -41,6 +41,24 @@ interface CustomerOrder {
     status: string;
     purchasedItems: string;
     totalPrice: number;
+    shippingCost?: number | null;
+    paymentDueAt?: string | null;
+}
+
+// Datele de plată apar doar cât timp comanda așteaptă plata.
+async function loadPaymentConfig(orders: CustomerOrder[]): Promise<ShopConfig | null> {
+    if (!orders.some(o => o.status === 'Neplătită')) return null;
+    return fetchShopConfig().catch(() => null);
+}
+
+function orderPaymentHtml(order: CustomerOrder, config: ShopConfig | null): string {
+    return order.status === 'Neplătită' ? paymentDetailsHtml(order, config) : '';
+}
+
+function orderShippingHtml(order: CustomerOrder): string {
+    return order.shippingCost
+        ? `<br><small style="color: #59645c; font-weight: normal;">din care livrare ${formatPrice(order.shippingCost)} RON</small>`
+        : '';
 }
 
 // --- Istoric comenzi (client logat) ---
@@ -86,11 +104,12 @@ async function loadOrderHistory() {
             return;
         }
 
+        const config = await loadPaymentConfig(orders);
         ordersList.innerHTML = orders.map(o => `
             <div style="background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); border: 2px solid #eee; margin-bottom: 15px;">
                 <div class="order-summary-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
                     <div>
-                        <span style="color: #59645c; font-size: 0.85em;">Comanda</span>
+                        <span style="color: #59645c; font-size: 0.85em;">Comanda #${o.id}</span>
                         <code style="background: #f5f0d8; padding: 2px 8px; border-radius: 4px; font-size: 0.8em; margin-left: 4px;">${escapeHtml(o.orderToken)}</code>
                     </div>
                     ${orderStatusBadge(o.status)}
@@ -99,10 +118,11 @@ async function loadOrderHistory() {
                     <div style="color: #555; font-size: 0.95em;">
                         <i class="fa-solid fa-leaf" style="color: #2f694b;"></i> ${escapeHtml(o.purchasedItems)}
                     </div>
-                    <div style="font-weight: bold; color: #b32626; font-size: 1.1em;">
-                        ${formatPrice(o.totalPrice)} RON
+                    <div style="font-weight: bold; color: #b32626; font-size: 1.1em; text-align: right;">
+                        ${formatPrice(o.totalPrice)} RON${orderShippingHtml(o)}
                     </div>
                 </div>
+                ${orderPaymentHtml(o, config)}
             </div>
         `).join("");
 
@@ -145,6 +165,7 @@ if (comenziLookupBtn) {
 
             if (!response.ok) throw new Error(await responseError(response));
             const order: CustomerOrder = await response.json();
+            const config = await loadPaymentConfig([order]);
             resultDiv.innerHTML = `
                 <div style="background: #f8f4e0; padding: 20px; border-radius: 10px; margin-top: 15px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -152,7 +173,8 @@ if (comenziLookupBtn) {
                         ${orderStatusBadge(order.status)}
                     </div>
                     <p style="margin: 0 0 8px 0; color: #555;"><i class="fa-solid fa-leaf" style="color: #2f694b;"></i> ${escapeHtml(order.purchasedItems)}</p>
-                    <p style="margin: 0; font-weight: bold; color: #b32626;"><i class="fa-solid fa-tag"></i> ${formatPrice(order.totalPrice)} RON</p>
+                    <p style="margin: 0; font-weight: bold; color: #b32626;"><i class="fa-solid fa-tag"></i> ${formatPrice(order.totalPrice)} RON${orderShippingHtml(order)}</p>
+                    ${orderPaymentHtml(order, config)}
                 </div>`;
         } catch (error) {
             resultDiv.innerHTML = `<p style="color: #b32626; text-align: center;">Eroare de conexiune.</p>`;

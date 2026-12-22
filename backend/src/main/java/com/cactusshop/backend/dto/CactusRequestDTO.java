@@ -36,7 +36,7 @@ public record CactusRequestDTO(
         @Size(max = 255, message = "Câmpul category poate avea cel mult 255 de caractere.")
         String category,
 
-        @Size(max = 255, message = "Câmpul description poate avea cel mult 255 de caractere.")
+        @Size(max = 2000, message = "Descrierea poate avea cel mult 2000 de caractere.")
         String description,
         @Size(max = 1000, message = "Câmpul imageUrl poate avea cel mult 1000 de caractere.")
         String imageUrl,

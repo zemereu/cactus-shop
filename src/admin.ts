@@ -18,9 +18,23 @@ function onAdminAction(element: Element, eventName: 'click' | 'change', action: 
     });
 }
 
+// Null = sesiunea a expirat și formularul de login e deja afișat.
+async function adminFetch(url: string, options: RequestInit = {}): Promise<Response | null> {
+    const response = await authFetch(url, options);
+    if (response.status !== 401 && response.status !== 403) return response;
+
+    // Panoul rămâne în pagină, ascuns, ca să nu se piardă o editare începută.
+    document.getElementById('admin-panel')!.style.display = 'none';
+    document.getElementById('login-container')!.style.display = 'block';
+    document.getElementById('login-message')!.hidden = false;
+    (document.getElementById('admin-pass') as HTMLInputElement).value = '';
+    return null;
+}
+
 async function adminRequest(url: string, options: RequestInit = {}): Promise<Response | null> {
     try {
-        const response = await authFetch(url, options);
+        const response = await adminFetch(url, options);
+        if (!response) return null;
         if (response.ok) return response;
         alert(await responseError(response));
     } catch {
@@ -33,7 +47,19 @@ async function showAdminPanel() {
     document.getElementById('login-container')!.style.display = 'none';
     document.getElementById('admin-panel')!.style.display = 'block';
     await fetchAdminCategories();
-    await Promise.all([fetchAdminCacti(), fetchAdminOrders(), fetchPendingReviews()]);
+    // După reautentificare nu redesenăm produsele: s-ar pierde editarea în curs.
+    await Promise.all([
+        allCactiCache.length ? undefined : fetchAdminCacti(),
+        fetchAdminOrders(),
+        fetchPendingReviews()
+    ]);
+}
+
+const adminLogoutBtn = document.getElementById('admin-logout-btn');
+if (adminLogoutBtn) {
+    onAdminAction(adminLogoutBtn, 'click', async () => {
+        if (await adminRequest(`${API_BASE}/api/auth/logout`, {method: 'POST'})) window.location.reload();
+    });
 }
 
 const loginBtn = document.getElementById('login-btn');
@@ -97,7 +123,8 @@ function renderFilteredCategories() {
 
 async function fetchAdminCategories() {
     try {
-        const response = await authFetch(`${API_BASE}/api/categories`);
+        const response = await adminFetch(`${API_BASE}/api/categories`);
+        if (!response) return;
         if (!response.ok) throw new Error(await responseError(response));
         allCategoriesCache = await response.json();
         renderFilteredCategories();
@@ -192,6 +219,50 @@ function getFilteredCacti(): Cactus[] {
     return result;
 }
 
+// Micșorăm poza în browser: cele de telefon depășesc des limita de 5 MB,
+// iar canvas-ul aplică și rotația din EXIF, pe care serverul o ignoră.
+async function shrinkImage(file: File): Promise<Blob> {
+    const url = URL.createObjectURL(file);
+    try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d')!;
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+        return blob || file;
+    } catch {
+        return file; // Format necunoscut de browser: serverul răspunde cu eroarea potrivită.
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+}
+
+// Urcă poza aleasă și îi pune adresa în câmpul URL. False = încărcarea a eșuat.
+async function uploadChosenImage(fileInput: HTMLInputElement, urlInput: HTMLInputElement): Promise<boolean> {
+    const file = fileInput.files?.[0];
+    if (!file) return true;
+
+    const form = new FormData();
+    form.append('file', await shrinkImage(file), file.name);
+    const response = await adminRequest(`${API_BASE}/api/images/upload`, {method: 'POST', body: form});
+    if (!response) return false;
+
+    const uploaded = await response.json();
+    if (typeof uploaded.imageUrl !== 'string' || !uploaded.imageUrl.trim()) {
+        throw new Error('Serverul nu a returnat adresa imaginii încărcate.');
+    }
+    urlInput.value = uploaded.imageUrl;
+    fileInput.value = '';
+    return true;
+}
+
 function editField(id: string, label: string, control: string, span = ''): string {
     return `<div class="${span}"><label class="edit-field-label" for="${id}">${label}</label>${control}</div>`;
 }
@@ -253,9 +324,10 @@ function renderAdminCacti(cacti: Cactus[]) {
                 ${editField(`edit-category-${c.id}`, 'Subcategorie (gen)', `<select id="edit-category-${c.id}" class="edit-category admin-input" data-id="${c.id}">
                     ${categoryOptions(c.mainCategory, c.category)}
                     </select>`, 'edit-half-width')}
-                ${editField(`edit-desc-${c.id}`, 'Descriere', `<input type="text" id="edit-desc-${c.id}" class="edit-desc admin-input" value="${escapeHtml(c.description)}">`, 'edit-half-width')}
+                ${editField(`edit-desc-${c.id}`, 'Descriere', `<textarea id="edit-desc-${c.id}" class="edit-desc admin-input" maxlength="2000" rows="4" style="resize:vertical;">${escapeHtml(c.description)}</textarea>`, 'edit-full-width')}
                 ${editField(`edit-location-${c.id}`, 'Locație (origine)', `<input type="text" id="edit-location-${c.id}" class="edit-location admin-input" value="${escapeHtml(c.location || '')}" placeholder="ex: Mexic, Africa de Sud">`, 'edit-full-width')}
                 ${editField(`edit-image-${c.id}`, 'Imagine (URL)', `<input type="text" id="edit-image-${c.id}" class="edit-image admin-input" value="${escapeHtml(c.imageUrl)}">`, 'edit-full-width')}
+                ${editField(`edit-image-file-${c.id}`, 'sau încarcă o poză nouă', `<input type="file" id="edit-image-file-${c.id}" class="edit-image-file admin-input" accept="image/*">`, 'edit-full-width')}
                 <label class="hybrid-toggle edit-full-width">
                     <input type="checkbox" class="edit-hybrid" ${c.hybrid === true ? 'checked' : ''}>
                     <span>Hibrid</span>
@@ -292,6 +364,10 @@ function renderAdminCacti(cacti: Cactus[]) {
         const id = (e.target as HTMLElement).closest("[data-id]")?.getAttribute("data-id");
         const p = document.querySelector(`.edit-panel[data-id="${id}"]`) as HTMLElement;
         if (!p) return;
+        if (!await uploadChosenImage(
+            p.querySelector('.edit-image-file') as HTMLInputElement,
+            p.querySelector('.edit-image') as HTMLInputElement
+        )) return;
         const u = {
             version: Number(p.getAttribute('data-version')),
             name: (p.querySelector('.edit-name') as HTMLInputElement).value.trim(),
@@ -330,7 +406,8 @@ function renderAdminCacti(cacti: Cactus[]) {
 
 async function fetchAdminCacti() {
     try {
-        const r = await authFetch(`${API_BASE}/api/cacti/all`);
+        const r = await adminFetch(`${API_BASE}/api/cacti/all`);
+        if (!r) return;
         if (!r.ok) throw new Error(await responseError(r));
         allCactiCache = await r.json();
         renderAdminCacti(getFilteredCacti());
@@ -350,7 +427,7 @@ if (adminSort) adminSort.addEventListener('change', () => renderAdminCacti(getFi
 const addCactusBtn = document.getElementById('add-new-cactus-btn');
 if (addCactusBtn) {
     onAdminAction(addCactusBtn, 'click', async () => {
-        let imageUrl = (document.getElementById('new-cactus-image') as HTMLInputElement).value.trim();
+        const imageInput = document.getElementById('new-cactus-image') as HTMLInputElement;
         const fileInput = document.getElementById('new-cactus-file') as HTMLInputElement;
         const newCactus = {
             name: (document.getElementById('new-cactus-name') as HTMLInputElement).value.trim(),
@@ -359,7 +436,7 @@ if (addCactusBtn) {
             mainCategory: (document.getElementById('new-cactus-main-category') as HTMLSelectElement).value,
             category: (document.getElementById('new-cactus-category') as HTMLSelectElement).value,
             description: (document.getElementById('new-cactus-desc') as HTMLInputElement).value.trim(),
-            imageUrl,
+            imageUrl: '',
             stock: Number((document.getElementById('new-cactus-stock') as HTMLInputElement).value) || 0,
             location: (document.getElementById('new-cactus-location') as HTMLInputElement).value.trim(),
             hybrid: (document.getElementById('new-cactus-hybrid') as HTMLInputElement).checked
@@ -370,22 +447,8 @@ if (addCactusBtn) {
             return;
         }
 
-        if (fileInput.files && fileInput.files.length > 0) {
-            const fd = new FormData();
-            fd.append('file', fileInput.files[0]);
-            const ur = await adminRequest(`${API_BASE}/api/images/upload`, {
-                method: 'POST', body: fd
-            });
-            if (!ur) return;
-            const uploaded = await ur.json();
-            if (typeof uploaded.imageUrl !== 'string' || !uploaded.imageUrl.trim()) {
-                throw new Error('Serverul nu a returnat adresa imaginii încărcate.');
-            }
-            imageUrl = uploaded.imageUrl;
-            newCactus.imageUrl = imageUrl;
-            (document.getElementById('new-cactus-image') as HTMLInputElement).value = imageUrl;
-            fileInput.value = '';
-        }
+        if (!await uploadChosenImage(fileInput, imageInput)) return;
+        newCactus.imageUrl = imageInput.value.trim();
 
         if (!await adminRequest(`${API_BASE}/api/cacti`, {
             method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -415,10 +478,10 @@ function renderOrderRows(orders: Order[]) {
     tb.innerHTML = orders.map(o => `
         <tr>
             <td>#${o.id}<br><small>${escapeHtml(formatOrderDate(o.createdAt))}</small></td>
-            <td>${escapeHtml(o.customerName)}<br><span style="font-size:0.8em; color:#59645c;">${escapeHtml(o.email)}</span></td>
+            <td>${escapeHtml(o.customerName)}<br><span style="font-size:0.8em; color:#59645c;">${escapeHtml(o.email)}${o.phone ? `<br>${escapeHtml(o.phone)}` : ''}</span></td>
             <td>${escapeHtml(o.address)}</td>
             <td>${escapeHtml(o.purchasedItems)}</td>
-            <td style="color:#b32626; font-weight:bold;">${formatPrice(o.totalPrice)} RON</td>
+            <td style="color:#b32626; font-weight:bold;">${formatPrice(o.totalPrice)} RON${o.shippingCost ? `<br><small style="color:#59645c; font-weight:normal;">livrare ${formatPrice(o.shippingCost)}</small>` : ''}</td>
             <td><select class="order-status-select admin-input" data-id="${o.id}" aria-label="Status comandă ${o.id}" ${(ORDER_STATUS_TRANSITIONS[o.status] || []).length === 0 ? 'disabled' : ''} style="padding:6px;">
                 ${[o.status, ...(ORDER_STATUS_TRANSITIONS[o.status] || [])].map(s => `<option value="${escapeHtml(s)}" ${s === o.status ? 'selected' : ''}>${escapeHtml(s)}</option>`).join("")}
             </select></td>
@@ -446,6 +509,7 @@ function getFilteredOrders(): Order[] {
     return allOrdersCache.filter(o => {
         const matchQ = o.customerName.toLowerCase().includes(q)
             || o.email.toLowerCase().includes(q)
+            || (o.phone || '').includes(q)
             || o.purchasedItems.toLowerCase().includes(q)
             || String(o.id).includes(q);
         let matchF = true;
@@ -457,8 +521,9 @@ function getFilteredOrders(): Order[] {
 
 async function fetchAdminOrders() {
     try {
-        const r = await authFetch(`${API_BASE}/api/orders`);
-        if (!r.ok) throw new Error('Neautorizat');
+        const r = await adminFetch(`${API_BASE}/api/orders`);
+        if (!r) return;
+        if (!r.ok) throw new Error(await responseError(r));
         allOrdersCache = await r.json();
         renderOrderRows(getFilteredOrders());
         updateStats();
@@ -481,7 +546,8 @@ async function fetchPendingReviews() {
     const container = document.getElementById('admin-reviews-list');
     if (!container) return;
     try {
-        const r = await authFetch(`${API_BASE}/api/reviews/pending`);
+        const r = await adminFetch(`${API_BASE}/api/reviews/pending`);
+        if (!r) return;
         if (!r.ok) throw new Error(await responseError(r));
         const reviews: PendingReview[] = await r.json();
         pendingReviewsCount = reviews.length;

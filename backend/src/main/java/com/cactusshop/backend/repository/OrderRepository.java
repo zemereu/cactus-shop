@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,6 +30,21 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     boolean hasPurchased(
             @Param("customerId") Long customerId,
             @Param("cactusId") Long cactusId);
+
+    @Query("""
+            select count(o) > 0
+            from Order o join o.quantities q
+            where key(q) = :cactusId
+              and o.status in ('Neplătită', 'Plătită - în pregătire')
+            """)
+    boolean hasOpenOrderFor(@Param("cactusId") Long cactusId);
+
+    @Query("""
+            select o.id from Order o
+            where o.status = 'Neplătită' and o.paymentDueAt < :now
+            order by o.id
+            """)
+    List<Long> findOverdueIds(@Param("now") LocalDateTime now);
 
     Optional<Order> findByOrderToken(String orderToken);
 

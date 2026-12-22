@@ -1370,3 +1370,17 @@ body :is(.account-tab, #tab-history, #tab-lookup, .admin-tab) {
 }
 body .admin-tab:hover { background: #e5eddf !important; color: var(--green) !important; }
 body .admin-tab.active:hover { background: var(--green) !important; color: var(--page-bg) !important; }
+
+/* Datele de plată: checkout și pagina de comenzi */
+.payment-details {
+    background: #f8f4e0;
+    padding: 15px;
+    border-radius: 8px;
+    margin-top: 15px;
+    text-align: left;
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+}
+
+.payment-details p { margin: 4px 0; }
+.payment-details .payment-details-title { margin-bottom: 8px; font-weight: bold; color: #2f694b; }
